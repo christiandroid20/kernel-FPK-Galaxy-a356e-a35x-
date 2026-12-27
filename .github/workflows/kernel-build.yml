@@ -93,6 +93,7 @@ jobs:
         run: |
           set -euo pipefail
           bash -n build.sh
+          python3 -m py_compile tools/create_verification_bundle.py
 
       - name: Download and verify Samsung source
         env:
