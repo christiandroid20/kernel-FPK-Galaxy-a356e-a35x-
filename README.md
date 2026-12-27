@@ -2,7 +2,7 @@
 
 > **Estado: desarrollo experimental. No instalar ni flashear.**
 >
-> Este repositorio reúne el trabajo FPK para el Galaxy A35. A fecha de 2026-12-27 no existe evidencia de una compilación integral del kernel, un paquete flasheable validado ni pruebas de arranque en un dispositivo físico. Los artefactos parciales no demuestran que el kernel sea funcional.
+> A fecha de 2026-12-27 no existe evidencia de una compilación integral del kernel, un paquete flasheable validado ni pruebas de arranque en un dispositivo físico. Los artefactos parciales no demuestran que el kernel sea funcional.
 
 ## Objetivo
 
@@ -16,34 +16,33 @@ Mantener una base Samsung específica del SM-A356E y desarrollar, de forma opcio
 | 16 | 5.15.180 | `797b9a935634cd07ead5f22416ba3190d62d70450f42b5b234f2c3c3d6fb9751` |
 | 17 | 5.15.197 | `cdc9f68317fa8a1814895449d8e305a74d822479a1383810dd3de48099cc188c` |
 
-Las fuentes completas de Samsung no se versionan aquí: cada ZIP supera el límite individual de 100 MB de GitHub y debe obtenerse desde Samsung. El flujo de compilación valida el SHA-256 antes de extraerlo.
+Las fuentes completas de Samsung se almacenan como assets de un GitHub Release, no dentro del historial Git. El workflow descarga automáticamente el asset correspondiente y `build.sh` verifica su SHA-256 antes de extraerlo. Consulta [docs/SOURCE_RELEASES.md](docs/SOURCE_RELEASES.md) para preparar los assets.
 
-## Estado verificado en el material de trabajo
+## Compilación desde GitHub Actions
 
+En Actions → **FPK A35 kernel builder** → Run workflow:
+
+- **Android 15, 16 o 17:** compila únicamente esa base.
+- **All:** ejecuta las tres compilaciones en secuencia.
+- **Variant stock:** compila la base Samsung sin FPK.
+- **Variant fpk:** integra la capa experimental FPK CPU, conservando las protecciones originales.
+
+Los resultados y logs se publican como artifacts de cada ejecución. KernelSU permanece desactivado (`KSU=0`). El workflow no genera un instalador flasheable.
+
+## Estado verificado
+
+- El ZIP Android 15 recibido en esta conversación pasó la verificación SHA-256, integridad ZIP y estructura esperada.
 - Existe código experimental de CPU basado en `freq_qos`; no está validado en el teléfono.
-- Las auditorías de GPU, pantalla, térmica y compatibilidad son análisis; no equivalen a implementaciones.
-- Se compilaron subconjuntos con Ubuntu Clang 14.0.6, pero no se enlazó un Image completo.
-- KernelSU-Next presenta riesgos de interacción con RKP/KDP. No se considera una configuración segura o lista para flashear.
-- El Manager 0.2 es un prototipo Android Java. Los perfiles y los ajustes de pantalla siguen sin validación en hardware.
+- No existe aún evidencia de un Image integral enlazado ni de un arranque probado.
+- KernelSU permanece deshabilitado.
 - One UI, AOSP, LineageOS y GSI son objetivos de compatibilidad, no compatibilidades demostradas.
 
-## Reglas del proyecto
+## Reglas
 
-1. No publicar claves privadas, keystores de prueba ni credenciales.
-2. No apagar protecciones de Samsung para conseguir que compile KernelSU.
+1. No publicar claves privadas, keystores ni credenciales.
+2. No desactivar protecciones de Samsung para forzar compatibilidad.
 3. No activar overclock, modificar voltajes ni elevar límites térmicos.
 4. No publicar un ZIP como instalador hasta verificar boot/vendor_boot, DTB/DTBO, AVB, módulos y recuperación.
 5. No etiquetar una build como estable sin pruebas de arranque y regresión en el SM-A356E.
-6. Los perfiles empiezan desactivados o en modo sin restricciones; sus valores requieren mediciones reales.
 
-## Próximos hitos
-
-- [ ] Reproducir una compilación stock completa en Actions para cada fuente.
-- [ ] Comparar módulos, símbolos, CRC y DTB/DTBO con el firmware objetivo.
-- [ ] Integrar FPK CPU detrás de una opción Kconfig apagada por defecto.
-- [ ] Revisar concurrencia y ciclo de vida de políticas cpufreq.
-- [ ] Completar pruebas del Manager y separar detección, lectura y escritura privilegiada.
-- [ ] Diseñar la interfaz con tema neutral predeterminado y tema opcional.
-- [ ] Validar instalación/recuperación antes de crear un paquete flasheable.
-
-Consulta `docs/STATUS_AND_AUDIT.md` para el alcance y los hallazgos de la auditoría inicial.
+Consulta `docs/STATUS_AND_AUDIT.md` para los hallazgos de la auditoría.
