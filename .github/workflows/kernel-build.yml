@@ -13,7 +13,7 @@ on:
         description: Kernel configuration
         required: true
         type: choice
-        options: [stock, fpk]
+        options: [stock, custom]
         default: stock
 
 permissions:
@@ -121,7 +121,7 @@ jobs:
 
       - name: Build kernel
         env:
-          FPK: ${{ inputs.variant == 'fpk' && '1' || '0' }}
+          FPK: ${{ inputs.variant == 'custom' && '1' || '0' }}
           KSU: "0"
         run: |
           set -euo pipefail
