@@ -33,7 +33,7 @@ jobs:
   validate:
     runs-on: ubuntu-22.04
     outputs:
-      has_sources: ${{ steps.check.outputs.has_sources }}
+      matrix: ${{ steps.check.outputs.matrix }}
     steps:
       - id: check
         shell: bash
@@ -45,29 +45,29 @@ jobs:
         run: |
           set -euo pipefail
           case "$VARIANT" in stock|fpk) ;; *) echo "Invalid variant" >&2; exit 2;; esac
-          count=0
-          for url in "$A15" "$A16" "$A17"; do
-            if [[ -n "$url" ]]; then
-              URL="$url" python3 -c 'import os,sys,urllib.parse; u=urllib.parse.urlparse(os.environ["URL"]); sys.exit(0 if u.scheme=="https" and u.hostname else 2)'
-              count=$((count + 1))
-            fi
-          done
-          [[ "$count" -gt 0 ]] || { echo "Provide at least one official source URL." >&2; exit 2; }
-          echo "has_sources=true" >> "$GITHUB_OUTPUT"
+          python3 - <<'PY'
+          import json, os, sys, urllib.parse
+          entries = []
+          for version in (15, 16, 17):
+              url = os.environ.get(f"A{version}", "").strip()
+              if not url:
+                  continue
+              parsed = urllib.parse.urlparse(url)
+              if parsed.scheme != "https" or not parsed.hostname:
+                  sys.exit(f"Android {version}: source URL must use HTTPS")
+              entries.append({"android": version, "source_url": url})
+          if not entries:
+              sys.exit("Provide at least one official Samsung source URL.")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              out.write("matrix=" + json.dumps(entries, separators=(",", ":")) + "\n")
+          PY
 
   build:
     needs: validate
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - android: 15
-            source_url: ${{ inputs.source_url_a15 }}
-          - android: 16
-            source_url: ${{ inputs.source_url_a16 }}
-          - android: 17
-            source_url: ${{ inputs.source_url_a17 }}
-    if: needs.validate.outputs.has_sources == 'true' && matrix.source_url != ''
+        include: ${{ fromJSON(needs.validate.outputs.matrix) }}
     runs-on: ubuntu-22.04
     timeout-minutes: 350
     steps:
@@ -79,11 +79,10 @@ jobs:
         env:
           SOURCE_URL: ${{ matrix.source_url }}
           BUILD_VARIANT: ${{ inputs.variant }}
-          EXPECTED_ANDROID: ${{ matrix.android }}
         run: |
           set -euo pipefail
           case "$BUILD_VARIANT" in stock|fpk) ;; *) exit 2;; esac
-          python3 -c 'import os,sys,urllib.parse; u=urllib.parse.urlparse(os.environ["SOURCE_URL"]); sys.exit(0 if u.scheme=="https" and u.hostname else 2)'
+          URL="$SOURCE_URL" python3 -c 'import os,sys,urllib.parse; u=urllib.parse.urlparse(os.environ["URL"]); sys.exit(0 if u.scheme=="https" and u.hostname else 2)'
           bash -n build.sh
 
       - name: Install host dependencies
