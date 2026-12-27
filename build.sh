@@ -19,6 +19,10 @@ if [[ "$KSU" == "1" && "$FPK" != "1" ]]; then
   echo "ERROR: KSU solo se permite en la variante FPK experimental" >&2
   exit 2
 fi
+if [[ "$KSU" == "1" && ! -s "$HERE/patches/ksu-sin-ocultamiento.patch" ]]; then
+  echo "ERROR: falta el parche KSU auditado; KSU queda deshabilitado en esta integración." >&2
+  exit 2
+fi
 
 KSU_COMMIT=020e3080723f0bbff49f823f577608240a615888
 SRC_SHA=$(sha256sum "$ZIP" | awk '{print $1}')
