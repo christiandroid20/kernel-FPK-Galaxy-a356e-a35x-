@@ -18,7 +18,6 @@ final class ThemeStyle {
     private final int primary;
     private final int secondary;
     private final int accent;
-    private final int accentText;
 
     private ThemeStyle(boolean christy) {
         if (christy) {
@@ -27,14 +26,12 @@ final class ThemeStyle {
             primary = Color.rgb(245, 238, 222);
             secondary = Color.rgb(185, 190, 224);
             accent = Color.rgb(211, 62, 151);
-            accentText = Color.WHITE;
         } else {
             background = Color.rgb(243, 245, 248);
             surface = Color.WHITE;
             primary = Color.rgb(31, 41, 55);
             secondary = Color.rgb(91, 103, 119);
             accent = Color.rgb(45, 99, 180);
-            accentText = Color.WHITE;
         }
     }
 
@@ -59,7 +56,7 @@ final class ThemeStyle {
         shape.setCornerRadius(dp(button.getContext(), 14));
         shape.setStroke(dp(button.getContext(), 1), accent);
         button.setBackground(shape);
-        button.setTextColor(accent == Color.TRANSPARENT ? primary : accent);
+        button.setTextColor(accent);
         button.setAllCaps(false);
         button.setTextSize(15);
         button.setPadding(dp(button.getContext(), 14), dp(button.getContext(), 10),
