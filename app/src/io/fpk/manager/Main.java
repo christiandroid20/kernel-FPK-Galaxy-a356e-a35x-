@@ -23,7 +23,10 @@ public class Main extends Activity {
         box.setOrientation(LinearLayout.VERTICAL);
         int pad = (int) (16 * getResources().getDisplayMetrics().density);
         box.setPadding(pad, pad, pad, pad);
+        final ThemeStyle theme = ThemeStyle.from(this);
+        theme.applyRoot(box);
         status = text("Detectando…");
+        theme.styleText(status, true);
         controls = new LinearLayout(this);
         controls.setOrientation(LinearLayout.VERTICAL);
         box.addView(controls);
@@ -36,7 +39,11 @@ public class Main extends Activity {
                     .setMessage(Actions.prefs(Main.this).getString("log", "Vacío")).show();
             }
         });
+        button(box, "Apariencia", new Runnable() {
+            public void run() { chooseTheme(); }
+        });
         info = text("");
+        theme.styleText(info, false);
         ScrollView s = new ScrollView(this);
         s.addView(box);
         setContentView(s);
@@ -54,6 +61,7 @@ public class Main extends Activity {
     private void button(LinearLayout parent, String label, final Runnable r) {
         Button v = new Button(this);
         v.setText(label);
+        ThemeStyle.from(this).styleButton(v);
         v.setOnClickListener(new View.OnClickListener() {
             public void onClick(View x) { r.run(); }
         });
@@ -101,6 +109,7 @@ public class Main extends Activity {
         });
         CheckBox c = new CheckBox(this);
         c.setText("Aplicar al arrancar");
+        ThemeStyle.from(this).styleCheckBox(c);
         c.setChecked(Actions.prefs(this).getBoolean("boot", false));
         c.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
             public void onCheckedChanged(CompoundButton v, boolean on) {
@@ -108,6 +117,23 @@ public class Main extends Activity {
             }
         });
         controls.addView(c);
+    }
+
+    private void chooseTheme() {
+        final String[] labels = {"Estándar (neutral)", "Christy Retro (opcional)"};
+        final String[] values = {ThemeStyle.STANDARD, ThemeStyle.CHRISTY};
+        String current = Actions.prefs(this).getString("theme", ThemeStyle.STANDARD);
+        int selected = ThemeStyle.CHRISTY.equals(current) ? 1 : 0;
+        new AlertDialog.Builder(this).setTitle("Apariencia")
+            .setSingleChoiceItems(labels, selected, new DialogInterface.OnClickListener() {
+                public void onClick(DialogInterface dialog, int which) {
+                    Actions.prefs(Main.this).edit().putString("theme", values[which]).apply();
+                    dialog.dismiss();
+                    recreate();
+                }
+            })
+            .setNegativeButton("Cancelar", null)
+            .show();
     }
 
     /** Personalizado: CPU, GPU mínima y máxima, y pantalla. */
