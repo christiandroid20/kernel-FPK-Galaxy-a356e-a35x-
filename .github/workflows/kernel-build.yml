@@ -46,10 +46,16 @@ jobs:
           case "$VARIANT" in stock|fpk) ;; *) echo "Invalid variant" >&2; exit 2 ;; esac
           python3 - "$VERSIONS" >> "$GITHUB_OUTPUT" <<'PY'
           import json, os, sys
+          hashes = {
+              15: "15ea323edf870cee8f704767b41aefba7f0b30276b84ab49197c3003e0693f31",
+              16: "797b9a935634cd07ead5f22416ba3190d62d70450f42b5b234f2c3c3d6fb9751",
+              17: "cdc9f68317fa8a1814895449d8e305a74d822479a1383810dd3de48099cc188c",
+          }
           versions = json.loads(sys.argv[1])
           include = [{
               "android": version,
               "asset": f"SM-A356E_{version}_Opensource.zip",
+              "sha256": hashes[version],
               "source_url": (
                   f"https://github.com/{os.environ['GITHUB_REPOSITORY']}"
                   f"/releases/download/samsung-sources/SM-A356E_{version}_Opensource.zip"
@@ -76,26 +82,36 @@ jobs:
           set -euo pipefail
           bash -n build.sh
 
+      - name: Download and verify Samsung source
+        env:
+          SOURCE_URL: ${{ matrix.source_url }}
+          SOURCE_ASSET: ${{ matrix.asset }}
+          EXPECTED_SHA256: ${{ matrix.sha256 }}
+        run: |
+          set -euo pipefail
+          echo "Android ${{ matrix.android }} — $SOURCE_ASSET"
+          curl --fail --location --retry 3 --retry-all-errors \
+            --output "$RUNNER_TEMP/source.zip" "$SOURCE_URL" || {
+              echo "::error::No se pudo descargar $SOURCE_ASSET. Carga el ZIP como asset del Release con etiqueta samsung-sources."
+              exit 1
+            }
+          ACTUAL_SHA256="$(sha256sum "$RUNNER_TEMP/source.zip" | awk '{print $1}')"
+          echo "$ACTUAL_SHA256  $SOURCE_ASSET" | tee "$RUNNER_TEMP/source.sha256"
+          if [[ "$ACTUAL_SHA256" != "$EXPECTED_SHA256" ]]; then
+            echo "::error::SHA-256 incorrecto para $SOURCE_ASSET. Se cancela antes de instalar dependencias."
+            exit 1
+          fi
+          unzip -Z1 "$RUNNER_TEMP/source.zip" | grep -Fxq 'Kernel.tar.gz' || {
+            echo "::error::El ZIP no contiene Kernel.tar.gz en la raíz."
+            exit 1
+          }
+
       - name: Install host dependencies
         run: |
           set -euo pipefail
           sudo apt-get update
           sudo apt-get install -y bc bison flex libssl-dev libelf-dev dwarves cpio kmod rsync unzip
           df -h
-
-      - name: Download Samsung source from repository Release
-        env:
-          SOURCE_URL: ${{ matrix.source_url }}
-          SOURCE_ASSET: ${{ matrix.asset }}
-        run: |
-          set -euo pipefail
-          echo "Android ${{ matrix.android }} — $SOURCE_ASSET"
-          curl --fail --location --retry 3 --retry-all-errors \
-            --output "$RUNNER_TEMP/source.zip" "$SOURCE_URL" || {
-              echo "::error::No se pudo descargar $SOURCE_ASSET. Sube el ZIP como asset del Release con etiqueta samsung-sources."
-              exit 1
-            }
-          sha256sum "$RUNNER_TEMP/source.zip" | tee "$RUNNER_TEMP/source.sha256"
 
       - name: Build kernel
         env:
