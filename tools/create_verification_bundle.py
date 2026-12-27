@@ -1,0 +1,139 @@
+#!/usr/bin/env python3
+"""Create a clearly NON-FLASHABLE FPK A35 verification bundle."""
+from __future__ import annotations
+import argparse
+import hashlib
+import json
+import pathlib
+import sys
+import zipfile
+from datetime import datetime, timezone
+
+REQUIRED = ("Image", ".config", "System.map", "Module.symvers",
+            "s5e8835.dtb", "source.txt", "SHA256SUMS")
+
+def sha256(path: pathlib.Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("dist", type=pathlib.Path)
+    parser.add_argument("output", type=pathlib.Path)
+    parser.add_argument("--android", choices=("15", "16", "17"), required=True)
+    parser.add_argument("--variant", choices=("stock", "custom"), required=True)
+    parser.add_argument("--commit", required=True)
+    parser.add_argument("--run-id", required=True)
+    parser.add_argument("--run-attempt", required=True)
+    args = parser.parse_args()
+
+    dist = args.dist.resolve(strict=True)
+    output = args.output.resolve()
+    if not dist.is_dir():
+        raise SystemExit("ERROR: dist must be a directory")
+    for name in REQUIRED:
+        item = dist / name
+        if not item.is_file() or item.stat().st_size == 0:
+            raise SystemExit(f"ERROR: required build output missing/empty: {name}")
+
+    image = (dist / "Image").read_bytes()
+    if len(image) < 60 or image[56:60] != b"ARMd":
+        raise SystemExit("ERROR: Image does not have the expected ARM64 Image header")
+
+    # Verify the builder's complete per-file checksum list before packaging.
+    import subprocess
+    subprocess.run(["sha256sum", "--strict", "--check", "SHA256SUMS"],
+                   cwd=dist, check=True, stdout=subprocess.PIPE, text=True)
+
+    modules = sorted(p for p in (dist / "modules").rglob("*.ko") if p.is_file())
+    overlays = sorted(p for p in (dist / "dtbo").rglob("*") if p.is_file())
+    if not modules:
+        raise SystemExit("ERROR: no kernel modules found")
+    if not overlays:
+        raise SystemExit("ERROR: no DTBO files found")
+
+    source = {}
+    for line in (dist / "source.txt").read_text(encoding="utf-8").splitlines():
+        if "=" in line:
+            key, value = line.split("=", 1)
+            source[key] = value
+    expected_fpk = "1" if args.variant == "custom" else "0"
+    checks = {
+        "android_source_matches": source.get("android") == args.android,
+        "variant_matches": source.get("fpk") == expected_fpk,
+        "kernel_su_disabled": source.get("ksu") == "0",
+        "arm64_image_header": True,
+        "sha256_manifest_valid": True,
+        "modules_present": len(modules) > 0,
+        "dtbo_present": len(overlays) > 0,
+    }
+    if not all(checks.values()):
+        raise SystemExit("ERROR: build metadata does not match requested Android/variant/KSU policy")
+
+    files = []
+    for path in sorted(p for p in dist.rglob("*") if p.is_file()):
+        rel = path.relative_to(dist).as_posix()
+        files.append({"path": rel, "size": path.stat().st_size, "sha256": sha256(path)})
+
+    manifest = {
+        "package_type": "NON_FLASHABLE_BUILD_VERIFICATION_BUNDLE",
+        "installable": False,
+        "flashable": False,
+        "device": "Samsung Galaxy A35 5G (SM-A356E)",
+        "android_source": args.android,
+        "variant": args.variant,
+        "fpk_enabled": args.variant == "custom",
+        "kernel_su_enabled": False,
+        "firmware_target_note": "Build-source family only; exact installed PDA/build and boot-chain compatibility are not asserted.",
+        "git_commit": args.commit,
+        "github_actions_run_id": args.run_id,
+        "github_actions_run_attempt": args.run_attempt,
+        "created_utc": datetime.now(timezone.utc).isoformat(),
+        "checks": checks,
+        "counts": {"modules": len(modules), "dtbo": len(overlays), "files": len(files)},
+        "files": files,
+        "warning": "DIAGNOSTIC ONLY. NOT A RECOVERY INSTALLER, NOT AN ODIN PACKAGE, AND MUST NOT BE FLASHED.",
+    }
+    readme = """FPK A35 — BUILD VERIFICATION BUNDLE
+
+THIS ARCHIVE IS NOT FLASHABLE.
+It is not a recovery ZIP, AnyKernel package, boot.img, Odin TAR, or TAR.MD5.
+Do not install or flash it.
+
+It contains the raw kernel build outputs and a machine-readable manifest so the
+build can be audited and compared. A successful build does not prove that the
+kernel boots on a particular firmware or that its boot-chain components match.
+
+Device target: Samsung Galaxy A35 5G (SM-A356E)
+Android source: {android}
+Variant: {variant}
+Git commit: {commit}
+Actions run: {run}
+
+See manifest.json for checks, file hashes, and limitations.
+""".format(android=args.android, variant=args.variant, commit=args.commit, run=args.run_id)
+
+    output.parent.mkdir(parents=True, exist_ok=True)
+    root = f"FPK-A35-VERIFY-Android{args.android}-{args.variant}-run{args.run_id}"
+    with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as archive:
+        archive.writestr(f"{root}/README-NOT-FLASHABLE.txt", readme)
+        archive.writestr(f"{root}/manifest.json", json.dumps(manifest, indent=2) + "\n")
+        for path in sorted(p for p in dist.rglob("*") if p.is_file()):
+            archive.write(path, f"{root}/artifacts/{path.relative_to(dist).as_posix()}")
+    digest = sha256(output)
+    output.with_suffix(output.suffix + ".sha256").write_text(
+        f"{digest}  {output.name}\n", encoding="utf-8")
+    print(f"Verification bundle created: {output}")
+    print(f"SHA-256: {digest}")
+    print("NON-FLASHABLE: diagnostic archive only.")
+    return 0
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main())
+    except (OSError, subprocess.CalledProcessError) as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        raise SystemExit(1)
