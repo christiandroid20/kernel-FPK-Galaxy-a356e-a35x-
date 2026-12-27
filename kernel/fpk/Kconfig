@@ -1,0 +1,7 @@
+config FPK_CPU
+	bool "FPK: perfiles de CPU"
+	depends on CPU_FREQ && SYSFS
+	default n
+	help
+	  Perfiles de CPU mediante freq_qos, solo con frecuencias de la tabla
+	  del equipo. Arranca en "balanced", que no cambia el comportamiento.
