@@ -138,7 +138,7 @@ export HOSTCFLAGS="--sysroot=$T/build/kernel/build-tools/sysroot -I$KBT/include"
 export HOSTLDFLAGS="--sysroot=$T/build/kernel/build-tools/sysroot -Wl,-rpath,$KBT/lib64 -L $KBT/lib64 -fuse-ld=lld --rtlib=compiler-rt"
 export DTC_FLAGS="-@" PLATFORM_VERSION=13 ANDROID_MAJOR_VERSION=t LLVM=1 DEPMOD=depmod ARCH=arm64 TARGET_SOC=s5e8835
 export KBUILD_BUILD_TIMESTAMP="2025-06-05 00:00:00 UTC"
-export KBUILD_BUILD_USER=fpk KBUILD_BUILD_HOST=fpk
+export KBUILD_BUILD_USER="Ana Christy Vela" KBUILD_BUILD_HOST="ChristyGaming18"
 
 PAHOLE_ARG=()
 [[ -x "$KBT/bin/pahole" ]] && PAHOLE_ARG=(PAHOLE="$KBT/bin/pahole")
@@ -188,8 +188,9 @@ while IFS= read -r -d '' module; do
 done < <(find . -path ./toolchain -prune -o -name '*.ko' -print0)
 [[ -n "$(ls -A "$D/modules")" ]] || { echo "ERROR: no hay módulos" >&2; exit 1; }
 
-printf 'android=%s\nsource_sha256=%s\nfpk=%s\nksu=%s\nksu_commit=%s\n' \
-  "$AND" "$SRC_SHA" "$FPK" "$KSU" "$([[ "$KSU" == "1" ]] && echo "$KSU_COMMIT" || echo "-")" > "$D/source.txt"
+printf 'android=%s\nsource_sha256=%s\nfpk=%s\nksu=%s\nksu_commit=%s\nbuilder=%s\nbuild_host=%s\n' \
+  "$AND" "$SRC_SHA" "$FPK" "$KSU" "$([[ "$KSU" == "1" ]] && echo "$KSU_COMMIT" || echo "-")" \
+  "Ana Christy Vela" "ChristyGaming18" > "$D/source.txt"
 (cd "$D" && find . -type f ! -name SHA256SUMS -exec sha256sum {} + | sort -k2 > SHA256SUMS)
 echo "Build completada. Artefactos de compilación en: $D"
 echo "ATENCIÓN: los artefactos NO son instaladores flasheables."
