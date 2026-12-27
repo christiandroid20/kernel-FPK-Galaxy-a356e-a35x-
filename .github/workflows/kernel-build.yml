@@ -110,7 +110,7 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update
-          sudo apt-get install -y bc bison flex libssl-dev libelf-dev dwarves cpio kmod rsync unzip
+          sudo apt-get install -y bc bison flex libssl-dev libelf-dev libyaml-dev dwarves cpio kmod rsync unzip
           df -h
 
       - name: Build kernel
