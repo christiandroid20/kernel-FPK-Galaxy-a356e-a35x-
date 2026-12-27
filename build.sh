@@ -66,6 +66,8 @@ CLANG_REF=${CLANG_REF:-4bb6424cb1615af408ae80871131f4da8c4ddadf}
 KBUILD_REF=${KBUILD_REF:-master-kernel-build-2022}
 BTOOLS_REF=${BTOOLS_REF:-master-kernel-build-2022}
 KBTOOLS_REF=${KBTOOLS_REF:-master-kernel-build-2022}
+# El enlace build-tools/sysroot del repositorio kernel/build apunta a este prebuilt.
+SYSROOT_REF=${SYSROOT_REF:-master-kernel-build-2022}
 G=https://android.googlesource.com
 CL=$T/clang/host/linux-x86/clang-r450784d
 mkdir -p "$CL"
@@ -74,12 +76,22 @@ printf 'clang-r450784d %s\n' "$CLANG_REF" > "$D/toolchain-commits.txt"
 fetch kernel/build "$KBUILD_REF" "$T/build/kernel"
 fetch platform/prebuilts/build-tools "$BTOOLS_REF" "$T/prebuilts/build-tools"
 fetch kernel/prebuilts/build-tools "$KBTOOLS_REF" "$T/prebuilts/kernel-build-tools"
+fetch platform/prebuilts/gcc/linux-x86/host/x86_64-linux-glibc2.17-4.8 \
+  "$SYSROOT_REF" "$T/prebuilts/gcc/linux-x86/host/x86_64-linux-glibc2.17-4.8"
 
+SYSROOT="$T/build/kernel/build-tools/sysroot"
+EXPECTED_SYSROOT="$T/prebuilts/gcc/linux-x86/host/x86_64-linux-glibc2.17-4.8/sysroot"
 for d in "$T/build/kernel/build-tools/path/linux-x86" \
-         "$T/build/kernel/build-tools/sysroot" \
+         "$SYSROOT" \
          "$T/prebuilts/kernel-build-tools/linux-x86/include"; do
-  [[ -d "$d" ]] || { echo "ERROR: falta componente oficial: $d" >&2; exit 1; }
+  [[ -d "$d" ]] || { echo "ERROR: falta componente oficial o enlace no resuelto: $d" >&2; exit 1; }
 done
+[[ "$(realpath "$SYSROOT")" == "$(realpath "$EXPECTED_SYSROOT")" ]] || {
+  echo "ERROR: sysroot no apunta al prebuilt oficial esperado." >&2
+  echo "Esperado: $EXPECTED_SYSROOT" >&2
+  echo "Encontrado: $(realpath "$SYSROOT")" >&2
+  exit 1
+}
 "$CL/bin/clang" --version | tee "$D/compiler.txt" | grep -q 'r450784d'
 
 cd "$W/src"
