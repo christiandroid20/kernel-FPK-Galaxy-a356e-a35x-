@@ -7,7 +7,7 @@ on:
         description: Android source version to compile
         required: true
         type: choice
-        options: [15, 16, 17]
+        options: ['15', '16', '17']
         default: '15'
       source_url:
         description: Direct HTTPS URL of the official Samsung SM-A356E source ZIP for the selected Android version
@@ -51,7 +51,7 @@ jobs:
               sys.exit("Source URL must be a direct HTTPS URL.")
           entry = [{"android": int(os.environ["ANDROID_VERSION"]), "source_url": url}]
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
-              out.write("matrix=" + json.dumps(entry, separators=(",", ":")) + "\\n")
+              out.write("matrix=" + json.dumps(entry, separators=(",", ":")) + "\n")
           PY
 
   build:
