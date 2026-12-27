@@ -11,9 +11,7 @@ on:
         description: Build variant
         required: true
         type: choice
-        options:
-          - stock
-          - fpk
+        options: [stock, fpk]
         default: stock
 
 permissions:
@@ -33,15 +31,18 @@ jobs:
 
       - name: Validate inputs and builder syntax
         shell: bash
+        env:
+          SOURCE_URL: ${{ inputs.source_url }}
+          BUILD_VARIANT: ${{ inputs.variant }}
         run: |
           set -euo pipefail
-          case "${{ inputs.variant }}" in stock|fpk) ;; *) echo "Invalid variant" >&2; exit 2;; esac
-          [[ "${{ inputs.source_url }}" == https://* ]] || { echo "Only HTTPS source URLs are accepted" >&2; exit 2; }
+          case "$BUILD_VARIANT" in stock|fpk) ;; *) echo "Invalid variant" >&2; exit 2;; esac
+          python3 -c 'import os,sys,urllib.parse; u=urllib.parse.urlparse(os.environ["SOURCE_URL"]); sys.exit(0 if u.scheme=="https" and u.hostname else 2)'
           bash -n build.sh
 
       - name: Install host dependencies
         run: |
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
+          set -euo pipefail
           sudo apt-get update
           sudo apt-get install -y bc bison flex libssl-dev libelf-dev dwarves cpio kmod rsync unzip
           df -h
