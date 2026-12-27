@@ -2,9 +2,7 @@ name: FPK static checks
 
 on:
   push:
-    branches:
-      - main
-      - work/**
+    branches: [main, 'work/**']
   pull_request:
   workflow_dispatch:
 
@@ -25,6 +23,16 @@ jobs:
           bash -n tools/fpk_baseline.sh
       - name: Check Python syntax
         run: python3 -m py_compile check_modules.py
+      - name: Compile and run rootless Java core tests
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/fpk-java-test
+          javac --release 8 -d /tmp/fpk-java-test app/src/io/fpk/manager/Core.java app/test/CoreTest.java
+          java -cp /tmp/fpk-java-test CoreTest
+          if grep -R -nE 'new ProcessBuilder|Runtime\.getRuntime|su -c' app/src/io/fpk/manager; then
+            echo "Manager core must not launch privileged shell commands." >&2
+            exit 1
+          fi
       - name: Ensure no signing material is tracked
         run: |
           if git ls-files | grep -E '(^|/)([^/]+\.(jks|keystore|pem|key)|secrets/)' ; then
