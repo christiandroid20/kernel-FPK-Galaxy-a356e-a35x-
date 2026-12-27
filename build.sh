@@ -147,10 +147,20 @@ KBT=$T/prebuilts/kernel-build-tools/linux-x86
 command -v pkg-config >/dev/null || { echo "ERROR: falta pkg-config" >&2; exit 1; }
 pkg-config --exists yaml-0.1 || { echo "ERROR: pkg-config no encuentra yaml-0.1; revisa libyaml-dev" >&2; exit 1; }
 export PKG_CONFIG=/usr/bin/pkg-config
-unset HOSTCFLAGS HOSTLDFLAGS
-# Prueba real de que el compilador host puede resolver glibc y libyaml sin sysroot.
+# Las herramientas host deben ser binarios nativos de Ubuntu. No usar el
+# Clang Android ni el sysroot Android para fixdep, scripts y utilidades host.
+unset HOSTCFLAGS HOSTLDFLAGS HOSTCXXFLAGS HOSTLDFLAGS
+unset HERMETIC_TOOLCHAIN
+HOSTCC_BIN=/usr/bin/gcc
+HOSTCXX_BIN=/usr/bin/g++
+HOSTLD_BIN=/usr/bin/gcc
+for tool in "$HOSTCC_BIN" "$HOSTCXX_BIN" "$HOSTLD_BIN"; do
+  [[ -x "$tool" ]] || { echo "ERROR: falta herramienta host: $tool" >&2; exit 1; }
+done
 printf '#include <sys/types.h>\n#include <yaml.h>\nint main(void){return 0;}\n' |
-  "$CL/bin/clang" -x c -fsyntax-only -
+  "$HOSTCC_BIN" -x c -fsyntax-only -
+"$HOSTCC_BIN" --version | tee -a "$D/compiler.txt"
+HOST_BUILD_ARGS=("HOSTCC=$HOSTCC_BIN" "HOSTCXX=$HOSTCXX_BIN" "HOSTLD=$HOSTLD_BIN")
 export DTC_FLAGS="-@" PLATFORM_VERSION=13 ANDROID_MAJOR_VERSION=t LLVM=1 DEPMOD=depmod ARCH=arm64 TARGET_SOC=s5e8835
 export KBUILD_BUILD_TIMESTAMP="2025-06-05 00:00:00 UTC"
 export KBUILD_BUILD_USER="Ana Christy Vela" KBUILD_BUILD_HOST="ChristyGaming18"
@@ -165,17 +175,17 @@ DTBOS=(
 
 {
   set -x
-  make "${PAHOLE_ARG[@]}" s5e8835-a35xjvxx_defconfig
+  make "${HOST_BUILD_ARGS[@]}" "${PAHOLE_ARG[@]}" s5e8835-a35xjvxx_defconfig
   if [[ "$FPK" == "1" ]]; then
     ./scripts/config -e FPK_CPU
-    make olddefconfig
+    make "${HOST_BUILD_ARGS[@]}" olddefconfig
   fi
   if [[ "$KSU" == "1" ]]; then
     ./scripts/config -e KSU
     make olddefconfig
   fi
-  make "${PAHOLE_ARG[@]}" -j"$(nproc)"
-  make "${PAHOLE_ARG[@]}" "${DTBOS[@]}"
+  make "${HOST_BUILD_ARGS[@]}" "${PAHOLE_ARG[@]}" -j"$(nproc)"
+  make "${HOST_BUILD_ARGS[@]}" "${PAHOLE_ARG[@]}" "${DTBOS[@]}"
   set +x
 } 2>&1 | tee "$D/build.log"
 
