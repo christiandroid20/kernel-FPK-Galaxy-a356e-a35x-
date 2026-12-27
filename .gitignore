@@ -1,0 +1,29 @@
+# Build output and downloaded Samsung sources
+out/
+dist/
+build/
+.cache/
+*.img
+*.dtb
+*.dtbo
+*.ko
+*.o
+*.a
+*.so
+*.zip
+*.tar
+*.tar.gz
+
+# Local signing material and credentials
+*.jks
+*.keystore
+*.pem
+*.key
+secrets/
+local.properties
+
+# IDE / OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
