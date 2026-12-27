@@ -48,7 +48,7 @@ jobs:
           count=0
           for url in "$A15" "$A16" "$A17"; do
             if [[ -n "$url" ]]; then
-              python3 -c 'import os,sys,urllib.parse; u=urllib.parse.urlparse(os.environ["URL"]); sys.exit(0 if u.scheme=="https" and u.hostname else 2)' URL="$url"
+              URL="$url" python3 -c 'import os,sys,urllib.parse; u=urllib.parse.urlparse(os.environ["URL"]); sys.exit(0 if u.scheme=="https" and u.hostname else 2)'
               count=$((count + 1))
             fi
           done
@@ -57,7 +57,6 @@ jobs:
 
   build:
     needs: validate
-    if: needs.validate.outputs.has_sources == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -68,7 +67,7 @@ jobs:
             source_url: ${{ inputs.source_url_a16 }}
           - android: 17
             source_url: ${{ inputs.source_url_a17 }}
-    if: matrix.source_url != ''
+    if: needs.validate.outputs.has_sources == 'true' && matrix.source_url != ''
     runs-on: ubuntu-22.04
     timeout-minutes: 350
     steps:
