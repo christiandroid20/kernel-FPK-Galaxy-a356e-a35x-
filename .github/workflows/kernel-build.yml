@@ -3,17 +3,11 @@ name: FPK A35 kernel builder
 on:
   workflow_dispatch:
     inputs:
-      android_version:
-        description: Android source to build (all runs 15, 16 and 17 sequentially)
-        required: true
-        type: choice
-        options: ['15', '16', '17', 'all']
-        default: '15'
       variant:
-        description: Kernel configuration
+        description: Build profile (Custom includes FPK features)
         required: true
         type: choice
-        options: [stock, fpk]
+        options: [stock, custom]
         default: stock
 
 permissions:
@@ -26,50 +20,20 @@ concurrency:
 jobs:
   validate:
     runs-on: ubuntu-22.04
-    outputs:
-      matrix: ${{ steps.check.outputs.matrix }}
     steps:
-      - id: check
+      - name: Validate build profile
         shell: bash
         env:
-          ANDROID_VERSION: ${{ inputs.android_version }}
           VARIANT: ${{ inputs.variant }}
         run: |
           set -euo pipefail
-          case "$ANDROID_VERSION" in
-            15) VERSIONS='[15]' ;;
-            16) VERSIONS='[16]' ;;
-            17) VERSIONS='[17]' ;;
-            all) VERSIONS='[15,16,17]' ;;
-            *) echo "Invalid Android version" >&2; exit 2 ;;
+          case "$VARIANT" in
+            stock|custom) echo "Perfil seleccionado: $VARIANT" ;;
+            *) echo "::error::Perfil no válido"; exit 2 ;;
           esac
-          case "$VARIANT" in stock|fpk) ;; *) echo "Invalid variant" >&2; exit 2 ;; esac
-          python3 - "$VERSIONS" >> "$GITHUB_OUTPUT" <<'PY'
-          import json, os, sys
-          hashes = {
-              15: "15ea323edf870cee8f704767b41aefba7f0b30276b84ab49197c3003e0693f31",
-              16: "797b9a935634cd07ead5f22416ba3190d62d70450f42b5b234f2c3c3d6fb9751",
-              17: "cdc9f68317fa8a1814895449d8e305a74d822479a1383810dd3de48099cc188c",
-          }
-          versions = json.loads(sys.argv[1])
-          include = [{
-              "android": version,
-              "asset": f"SM-A356E_{version}_Opensource.zip",
-              "sha256": hashes[version],
-              "source_url": (
-                  f"https://github.com/{os.environ['GITHUB_REPOSITORY']}"
-                  f"/releases/download/samsung-sources/SM-A356E_{version}_Opensource.zip"
-              ),
-          } for version in versions]
-          print("matrix=" + json.dumps({"include": include}, separators=(",", ":")))
-          PY
 
   build:
     needs: validate
-    strategy:
-      fail-fast: false
-      max-parallel: 1
-      matrix: ${{ fromJSON(needs.validate.outputs.matrix) }}
     runs-on: ubuntu-22.04
     timeout-minutes: 350
     steps:
@@ -82,23 +46,23 @@ jobs:
           set -euo pipefail
           bash -n build.sh
 
-      - name: Download and verify Samsung source
+      - name: Download and verify Samsung Android 15 source
         env:
-          SOURCE_URL: ${{ matrix.source_url }}
-          SOURCE_ASSET: ${{ matrix.asset }}
-          EXPECTED_SHA256: ${{ matrix.sha256 }}
+          SOURCE_URL: https://github.com/${{ github.repository }}/releases/download/samsung-sources/SM-A356E_15_Opensource.zip
+          SOURCE_ASSET: SM-A356E_15_Opensource.zip
+          EXPECTED_SHA256: 15ea323edf870cee8f704767b41aefba7f0b30276b84ab49197c3003e0693f31
         run: |
           set -euo pipefail
-          echo "Android ${{ matrix.android }} — $SOURCE_ASSET"
+          echo "Android 15 — $SOURCE_ASSET"
           curl --fail --location --retry 3 --retry-all-errors \
             --output "$RUNNER_TEMP/source.zip" "$SOURCE_URL" || {
-              echo "::error::No se pudo descargar $SOURCE_ASSET. Carga el ZIP como asset del Release con etiqueta samsung-sources."
+              echo "::error::No se pudo descargar $SOURCE_ASSET. Comprueba el asset del Release samsung-sources."
               exit 1
             }
           ACTUAL_SHA256="$(sha256sum "$RUNNER_TEMP/source.zip" | awk '{print $1}')"
           echo "$ACTUAL_SHA256  $SOURCE_ASSET" | tee "$RUNNER_TEMP/source.sha256"
           if [[ "$ACTUAL_SHA256" != "$EXPECTED_SHA256" ]]; then
-            echo "::error::SHA-256 incorrecto para $SOURCE_ASSET. Se cancela antes de instalar dependencias."
+            echo "::error::SHA-256 incorrecto para $SOURCE_ASSET. Se cancela la compilación."
             exit 1
           fi
           unzip -Z1 "$RUNNER_TEMP/source.zip" | grep -Fxq 'Kernel.tar.gz' || {
@@ -115,25 +79,26 @@ jobs:
 
       - name: Build kernel
         env:
-          FPK: ${{ inputs.variant == 'fpk' && '1' || '0' }}
+          FPK: ${{ inputs.variant == 'custom' && '1' || '0' }}
           KSU: "0"
         run: |
           set -euo pipefail
           bash build.sh "$RUNNER_TEMP/source.zip" "$RUNNER_TEMP/fpk-work"
 
-      - name: Verify detected Android source
+      - name: Verify detected Android source and selected profile
         env:
-          EXPECTED_ANDROID: ${{ matrix.android }}
           DETECTED_FILE: ${{ runner.temp }}/fpk-work/dist/source.txt
+          EXPECTED_FPK: ${{ inputs.variant == 'custom' && '1' || '0' }}
         run: |
           set -euo pipefail
-          grep -qx "android=$EXPECTED_ANDROID" "$DETECTED_FILE"
+          grep -qx "android=15" "$DETECTED_FILE"
+          grep -qx "fpk=$EXPECTED_FPK" "$DETECTED_FILE"
 
       - name: Upload build artifacts
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: fpk-a35-android-${{ matrix.android }}-${{ inputs.variant }}-${{ github.run_number }}
+          name: fpk-a35-android-15-${{ inputs.variant }}-${{ github.run_number }}
           path: ${{ runner.temp }}/fpk-work/dist/
           include-hidden-files: true
           if-no-files-found: error
@@ -143,7 +108,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: fpk-a35-android-${{ matrix.android }}-failed-${{ github.run_number }}
+          name: fpk-a35-android-15-${{ inputs.variant }}-failed-${{ github.run_number }}
           path: |
             ${{ runner.temp }}/fpk-work/dist/*.log
             ${{ runner.temp }}/fpk-work/dist/*.txt
