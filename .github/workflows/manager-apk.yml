@@ -37,7 +37,7 @@ jobs:
       - name: Upload unsigned debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: FPK-Manager-0.3.0-dev-debug
+          name: FPK-Manager-0.4.0-dev-debug
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
