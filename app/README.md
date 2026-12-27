@@ -9,6 +9,7 @@ Aplicación Android Java experimental. No es una interfaz final ni una herramien
 - Perfiles CPU/GPU provisionales, modo personalizado y restauración.
 - Ajustes de refresco de One UI marcados como experimentales.
 - Aplicación opcional al arranque y registro local.
+- Selector de apariencia: tema estándar neutral predeterminado y tema Christy Retro opcional.
 
 ## Limitaciones importantes
 
