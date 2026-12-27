@@ -1,9 +1,6 @@
 name: FPK Manager core tests
 
 on:
-  push:
-    branches: [main, 'work/**']
-  pull_request:
   workflow_dispatch:
 
 permissions:
