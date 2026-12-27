@@ -1,26 +1,27 @@
-# FPK Kernel Manager 0.2 — prototipo
+# FPK Kernel Manager 0.3.0-dev
 
-Aplicación Android Java experimental. No es una interfaz final ni una herramienta validada para uso general.
+Aplicación Android Java nativa de inventario y diagnóstico sin root. El objetivo inicial es funcionar en Samsung One UI y ROMs AOSP/LineageOS/GSI sin exigir privilegios ni modificar el sistema.
 
-## Funciones presentes en el prototipo
+## Alcance de esta etapa
 
-- Lectura de modelo, kernel, batería, frecuencias y zonas térmicas disponibles.
-- Detección de las interfaces FPK CPU y GPU.
-- Perfiles CPU/GPU provisionales, modo personalizado y restauración.
-- Ajustes de refresco de One UI marcados como experimentales.
-- Aplicación opcional al arranque y registro local.
-- Selector de apariencia: tema estándar neutral predeterminado y tema Christy Retro opcional.
+- Apertura y diagnóstico sin root.
+- Detección de versión Android, modelo, kernel e interfaces FPK CPU/GPU disponibles.
+- Lectura de batería y frecuencia de pantalla mediante APIs Android.
+- Registro local y selector de apariencia.
+- Tema estándar neutral predeterminado y tema Christy Retro opcional.
+- No requiere ni ejecuta su; no escribe en sysfs, Settings Provider ni particiones.
+- No registra servicios de arranque ni aplica perfiles automáticamente.
 
-## Limitaciones importantes
+## Compatibilidad
 
-- Para escribir en nodos protegidos se requiere Root. Sin Root, la app debe permanecer en modo lectura.
-- Los perfiles no están medidos en el SM-A356E.
-- Los nodos GPU y los ajustes de pantalla deben detectarse y validarse en el firmware exacto antes de mostrarse como controles.
-- No hay compatibilidad demostrada con One UI, AOSP, LineageOS ni GSI.
-- El APK generado por `build.sh` usa una clave efímera y no sirve para actualizaciones persistentes.
+El Manager puede ejecutarse como aplicación de diagnóstico en One UI y ROMs no propietarias desde Android 8.0 (API 26). La disponibilidad de cada lectura depende de permisos y de lo que expongan el kernel y la ROM. Detectar una interfaz no demuestra que sea seguro escribir en ella.
 
-## Compilación de desarrollo
+Los controles de CPU/GPU, ajustes de pantalla, instalación del kernel y operaciones privilegiadas quedan fuera de esta versión hasta disponer de interfaces versionadas, validación por dispositivo, restauración comprobada y consentimiento explícito. No se promete compatibilidad bancaria ni con Google Wallet.
 
-El script `build.sh` requiere Android SDK platform 23, JDK, `aapt`, `apksigner`, `zipalign` y `dalvik-exchange`. Puede indicarse otro Android JAR con `ANDROID_JAR=/ruta/android.jar`.
+## Compilación
 
-El APK es únicamente un artefacto experimental. No distribuirlo como versión estable.
+El prototipo usa Java y Android SDK. La compilación/firma de distribución debe migrarse a Gradle y Android Gradle Plugin con versiones fijadas. No distribuir APK firmado con claves efímeras de CI como actualización estable.
+
+## Identidad
+
+Maintainer: Christy Vela. La identidad de autoría no altera ni suplanta Verified Boot, Play Integrity ni la certificación del fabricante.
