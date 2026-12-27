@@ -1,22 +1,20 @@
-name: FPK A35 kernel build matrix
+name: FPK A35 kernel builder
 
 on:
   workflow_dispatch:
     inputs:
-      source_url_a15:
-        description: Official Samsung SM-A356E Android 15 source ZIP URL (optional)
-        required: false
-        type: string
-      source_url_a16:
-        description: Official Samsung SM-A356E Android 16 source ZIP URL (optional)
-        required: false
-        type: string
-      source_url_a17:
-        description: Official Samsung SM-A356E Android 17 source ZIP URL (optional)
-        required: false
+      android_version:
+        description: Android source version to compile
+        required: true
+        type: choice
+        options: [15, 16, 17]
+        default: '15'
+      source_url:
+        description: Direct HTTPS URL of the official Samsung SM-A356E source ZIP for the selected Android version
+        required: true
         type: string
       variant:
-        description: Build variant
+        description: Kernel configuration
         required: true
         type: choice
         options: [stock, fpk]
@@ -26,7 +24,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: fpk-a35-${{ github.workflow }}-${{ github.ref }}
+  group: fpk-a35-kernel-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -38,28 +36,22 @@ jobs:
       - id: check
         shell: bash
         env:
-          A15: ${{ inputs.source_url_a15 }}
-          A16: ${{ inputs.source_url_a16 }}
-          A17: ${{ inputs.source_url_a17 }}
+          ANDROID_VERSION: ${{ inputs.android_version }}
+          SOURCE_URL: ${{ inputs.source_url }}
           VARIANT: ${{ inputs.variant }}
         run: |
           set -euo pipefail
+          case "$ANDROID_VERSION" in 15|16|17) ;; *) echo "Invalid Android version" >&2; exit 2;; esac
           case "$VARIANT" in stock|fpk) ;; *) echo "Invalid variant" >&2; exit 2;; esac
-          python3 - <<'PY'
+          URL="$SOURCE_URL" python3 - <<'PY'
           import json, os, sys, urllib.parse
-          entries = []
-          for version in (15, 16, 17):
-              url = os.environ.get(f"A{version}", "").strip()
-              if not url:
-                  continue
-              parsed = urllib.parse.urlparse(url)
-              if parsed.scheme != "https" or not parsed.hostname:
-                  sys.exit(f"Android {version}: source URL must use HTTPS")
-              entries.append({"android": version, "source_url": url})
-          if not entries:
-              sys.exit("Provide at least one official Samsung source URL.")
+          url = os.environ["URL"].strip()
+          parsed = urllib.parse.urlparse(url)
+          if parsed.scheme != "https" or not parsed.hostname:
+              sys.exit("Source URL must be a direct HTTPS URL.")
+          entry = [{"android": int(os.environ["ANDROID_VERSION"]), "source_url": url}]
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
-              out.write("matrix=" + json.dumps(entries, separators=(",", ":")) + "\n")
+              out.write("matrix=" + json.dumps(entry, separators=(",", ":")) + "\\n")
           PY
 
   build:
