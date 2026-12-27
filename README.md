@@ -25,7 +25,7 @@ En Actions → **FPK A35 kernel builder** → Run workflow:
 - **Android 15, 16 o 17:** compila únicamente esa base.
 - **All:** ejecuta las tres compilaciones en secuencia.
 - **Variant stock:** compila la base Samsung sin FPK.
-- **Variant fpk:** integra la capa experimental FPK CPU, conservando las protecciones originales.
+- **Variant custom:** integra la capa experimental FPK CPU, conservando las protecciones originales.
 
 Los resultados y logs se publican como artifacts de cada ejecución. KernelSU permanece desactivado (`KSU=0`). El workflow no genera un instalador flasheable.
 
