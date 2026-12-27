@@ -62,6 +62,7 @@ Los ZIP oficiales Samsung no se incorporan al repositorio: superan el límite in
 - No existe evidencia de arranque en el SM-A356E para ninguna de las tres bases.
 - No se ha demostrado compatibilidad con One UI, AOSP, LineageOS o GSI.
 - No hay instalador flasheable verificado. El script `tools/package.sh` empaqueta artefactos de compilación, no genera un ZIP instalable.
+- Se añadió `tools/create_verification_bundle.py` y un paso CI para generar un ZIP de verificación **NO FLASHEABLE** por build, con manifest JSON, hashes, metadatos y checks de Image ARM64, DTBO, módulos, variante y KSU. Su primera ejecución de CI todavía debe validar el empaquetador en la práctica.
 - Falta obtener del firmware exacto boot/vendor_boot, vendor_dlkm, módulos, DTB/DTBO, AVB y versión de bootloader.
 
 ## Resultado
