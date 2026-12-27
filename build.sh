@@ -149,7 +149,7 @@ pkg-config --exists yaml-0.1 || { echo "ERROR: pkg-config no encuentra yaml-0.1;
 export PKG_CONFIG=/usr/bin/pkg-config
 # Las herramientas host deben ser binarios nativos de Ubuntu. No usar el
 # Clang Android ni el sysroot Android para fixdep, scripts y utilidades host.
-unset HOSTCFLAGS HOSTLDFLAGS HOSTCXXFLAGS HOSTLDFLAGS
+unset HOSTCFLAGS HOSTLDFLAGS HOSTCXXFLAGS KBUILD_HOSTCFLAGS KBUILD_HOSTLDFLAGS
 unset HERMETIC_TOOLCHAIN
 HOSTCC_BIN=/usr/bin/gcc
 HOSTCXX_BIN=/usr/bin/g++
@@ -182,7 +182,7 @@ DTBOS=(
   fi
   if [[ "$KSU" == "1" ]]; then
     ./scripts/config -e KSU
-    make olddefconfig
+    make "${HOST_BUILD_ARGS[@]}" olddefconfig
   fi
   make "${HOST_BUILD_ARGS[@]}" "${PAHOLE_ARG[@]}" -j"$(nproc)"
   make "${HOST_BUILD_ARGS[@]}" "${PAHOLE_ARG[@]}" "${DTBOS[@]}"
