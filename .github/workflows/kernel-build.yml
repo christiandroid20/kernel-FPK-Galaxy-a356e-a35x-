@@ -1,6 +1,12 @@
 name: FPK A35 kernel builder
 
 on:
+  # Smoke build automático al cambiar el builder; solo Android 15 stock.
+  push:
+    branches: [fix/android15-sysroot-toolchain]
+    paths:
+      - 'build.sh'
+      - '.github/workflows/kernel-build.yml'
   workflow_dispatch:
     inputs:
       android_version:
@@ -33,8 +39,8 @@ jobs:
         name: Validate selections
         shell: bash
         env:
-          ANDROID_VERSION: ${{ inputs.android_version }}
-          VARIANT: ${{ inputs.variant }}
+          ANDROID_VERSION: ${{ inputs.android_version || '15' }}
+          VARIANT: ${{ inputs.variant || 'stock' }}
         run: |
           set -euo pipefail
           case "$ANDROID_VERSION" in
@@ -130,7 +136,7 @@ jobs:
 
       - name: Build kernel
         env:
-          FPK: ${{ inputs.variant == 'custom' && '1' || '0' }}
+          FPK: ${{ (inputs.variant || 'stock') == 'custom' && '1' || '0' }}
           KSU: "0"
         run: |
           set -euo pipefail
@@ -139,7 +145,7 @@ jobs:
       - name: Verify detected Android source and selected profile
         env:
           EXPECTED_ANDROID: ${{ matrix.android }}
-          EXPECTED_FPK: ${{ inputs.variant == 'custom' && '1' || '0' }}
+          EXPECTED_FPK: ${{ (inputs.variant || 'stock') == 'custom' && '1' || '0' }}
           DETECTED_FILE: ${{ runner.temp }}/fpk-work/dist/source.txt
         run: |
           set -euo pipefail
@@ -151,7 +157,7 @@ jobs:
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: fpk-a35-android-${{ matrix.android }}-${{ inputs.variant }}-${{ github.run_number }}
+          name: fpk-a35-android-${{ matrix.android }}-${{ inputs.variant || 'stock' }}-${{ github.run_number }}
           path: ${{ runner.temp }}/fpk-work/dist/
           include-hidden-files: true
           if-no-files-found: error
@@ -161,7 +167,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: fpk-a35-android-${{ matrix.android }}-${{ inputs.variant }}-failed-${{ github.run_number }}
+          name: fpk-a35-android-${{ matrix.android }}-${{ inputs.variant || 'stock' }}-failed-${{ github.run_number }}
           path: |
             ${{ runner.temp }}/fpk-work/dist/*.log
             ${{ runner.temp }}/fpk-work/dist/*.txt
