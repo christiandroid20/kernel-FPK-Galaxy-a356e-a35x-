@@ -16,7 +16,7 @@ Mantener una base Samsung específica del SM-A356E y desarrollar, de forma opcio
 | 16 | 5.15.180 | `797b9a935634cd07ead5f22416ba3190d62d70450f42b5b234f2c3c3d6fb9751` |
 | 17 | 5.15.197 | `cdc9f68317fa8a1814895449d8e305a74d822479a1383810dd3de48099cc188c` |
 
-Los paquetes oficiales se guardan como archivos internos bajo `sources/` y se versionan con **Git LFS**. No se publican como Releases ni se guardan como blobs normales en el historial Git. El workflow descarga desde LFS únicamente el ZIP de la versión seleccionada y verifica su SHA-256 antes de extraerlo. Consulta [docs/SOURCE_STORAGE.md](docs/SOURCE_STORAGE.md).
+Los paquetes oficiales se guardan como archivos internos bajo `sources/` y se versionan con **Git LFS**. No se publican como Releases ni se guardan como blobs normales en el historial Git. El workflow descarga desde LFS únicamente el ZIP de la versión seleccionada y verifica su SHA-256 antes de extraerlo. Consulta [docs/SOURCE_RELEASES.md](docs/SOURCE_STORAGE.md).
 
 ## Compilación desde GitHub Actions
 
