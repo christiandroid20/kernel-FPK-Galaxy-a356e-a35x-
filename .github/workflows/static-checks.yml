@@ -21,8 +21,11 @@ jobs:
           bash -n app/build.sh
           bash -n tools/package.sh
           bash -n tools/fpk_baseline.sh
-      - name: Check Python syntax
-        run: python3 -m py_compile check_modules.py
+      - name: Check Python and workflow YAML syntax
+        run: |
+          set -euo pipefail
+          python3 -m py_compile check_modules.py
+          ruby -e 'require "yaml"; YAML.load_file(".github/workflows/kernel-build.yml"); YAML.load_file(".github/workflows/manager-apk.yml")'
       - name: Compile and run rootless Java core tests
         run: |
           set -euo pipefail
