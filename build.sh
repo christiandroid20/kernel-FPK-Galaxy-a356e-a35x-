@@ -132,10 +132,16 @@ if [[ "$KSU" == "1" ]]; then
   ensure_kconfig_source drivers/Kconfig 'source "drivers/kernelsu/Kconfig"'
 fi
 
-export PATH="$CL/bin:$T/build/kernel/build-tools/path/linux-x86:$PATH"
+export PATH="$CL/bin:/usr/bin:$T/build/kernel/build-tools/path/linux-x86:$PATH"
 KBT=$T/prebuilts/kernel-build-tools/linux-x86
-export HOSTCFLAGS="--sysroot=$T/build/kernel/build-tools/sysroot -I$KBT/include"
-export HOSTLDFLAGS="--sysroot=$T/build/kernel/build-tools/sysroot -Wl,-rpath,$KBT/lib64 -L $KBT/lib64 -fuse-ld=lld --rtlib=compiler-rt"
+# Kbuild usa el sysroot Android para sus herramientas host, pero DTC necesita
+# los headers y la biblioteca YAML del runner Ubuntu (libyaml-dev).
+[[ -r /usr/include/yaml.h ]] || { echo "ERROR: falta /usr/include/yaml.h; instala libyaml-dev" >&2; exit 1; }
+command -v pkg-config >/dev/null || { echo "ERROR: falta pkg-config" >&2; exit 1; }
+pkg-config --exists yaml-0.1 || { echo "ERROR: pkg-config no encuentra yaml-0.1; revisa libyaml-dev" >&2; exit 1; }
+export PKG_CONFIG=/usr/bin/pkg-config
+export HOSTCFLAGS="--sysroot=$T/build/kernel/build-tools/sysroot -I$KBT/include -I/usr/include"
+export HOSTLDFLAGS="--sysroot=$T/build/kernel/build-tools/sysroot -Wl,-rpath,$KBT/lib64 -L$KBT/lib64 -L/usr/lib/x86_64-linux-gnu -fuse-ld=lld --rtlib=compiler-rt"
 export DTC_FLAGS="-@" PLATFORM_VERSION=13 ANDROID_MAJOR_VERSION=t LLVM=1 DEPMOD=depmod ARCH=arm64 TARGET_SOC=s5e8835
 export KBUILD_BUILD_TIMESTAMP="2025-06-05 00:00:00 UTC"
 export KBUILD_BUILD_USER="Ana Christy Vela" KBUILD_BUILD_HOST="ChristyGaming18"
