@@ -1,21 +1,6 @@
 name: FPK Manager APK
 
 on:
-  push:
-    branches: [main, 'work/**']
-    paths:
-      - 'app/**'
-      - 'build.gradle'
-      - 'settings.gradle'
-      - 'gradle.properties'
-      - '.github/workflows/manager-apk.yml'
-  pull_request:
-    paths:
-      - 'app/**'
-      - 'build.gradle'
-      - 'settings.gradle'
-      - 'gradle.properties'
-      - '.github/workflows/manager-apk.yml'
   workflow_dispatch:
 
 permissions:
