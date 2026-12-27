@@ -9,6 +9,10 @@ if [[ $# -ne 2 ]]; then
 fi
 
 ZIP=$(realpath "$1")
+[[ -f "$ZIP" && -s "$ZIP" ]] || { echo "ERROR: archivo ZIP inexistente o vacío: $1" >&2; exit 2; }
+unzip -Z1 "$ZIP" | grep -qx 'Kernel.tar.gz' || {
+  echo "ERROR: el ZIP no contiene Kernel.tar.gz en la raíz" >&2; exit 1;
+}
 W=$(realpath -m "$2")
 HERE=$(dirname "$(realpath "$0")")
 FPK=${FPK:-0}
@@ -73,13 +77,30 @@ done
 "$CL/bin/clang" --version | tee "$D/compiler.txt" | grep -q 'r450784d'
 
 cd "$W/src"
+ensure_kconfig_source() {
+  local file="$1" source_line="$2"
+  python3 - "$file" "$source_line" <<'PY'
+import pathlib, sys
+path = pathlib.Path(sys.argv[1])
+line = sys.argv[2]
+text = path.read_text(encoding="utf-8")
+count = sum(1 for item in text.splitlines() if item.strip() == line)
+if count > 1:
+    raise SystemExit(f"ERROR: {line} aparece {count} veces en {path}")
+if count == 0:
+    path.write_text(text.rstrip() + "\\n\\n" + line + "\\n", encoding="utf-8")
+text = path.read_text(encoding="utf-8")
+if sum(1 for item in text.splitlines() if item.strip() == line) != 1:
+    raise SystemExit(f"ERROR: no se pudo asegurar una única declaración {line}")
+PY
+}
+
 if [[ "$FPK" == "1" ]]; then
   install -d drivers/fpk
   cp -a "$HERE/kernel/fpk/." drivers/fpk/
   grep -qE '^[[:space:]]*obj-y[[:space:]]*\+=[[:space:]]*fpk/' drivers/Makefile ||
     printf '\nobj-y += fpk/\n' >> drivers/Makefile
-  grep -q 'source "drivers/fpk/Kconfig"' drivers/Kconfig ||
-    sed -i '/endmenu/i\source "drivers/fpk/Kconfig"' drivers/Kconfig
+  ensure_kconfig_source drivers/Kconfig 'source "drivers/fpk/Kconfig"'
 fi
 
 if [[ "$KSU" == "1" ]]; then
@@ -90,7 +111,7 @@ if [[ "$KSU" == "1" ]]; then
   git -C KernelSU-Next apply "$HERE/patches/ksu-sin-ocultamiento.patch"
   ln -s ../KernelSU-Next/kernel drivers/kernelsu
   printf '\nobj-$(CONFIG_KSU) += kernelsu/\n' >> drivers/Makefile
-  sed -i '/endmenu/i\source "drivers/kernelsu/Kconfig"' drivers/Kconfig
+  ensure_kconfig_source drivers/Kconfig 'source "drivers/kernelsu/Kconfig"'
 fi
 
 export PATH="$CL/bin:$T/build/kernel/build-tools/path/linux-x86:$PATH"
@@ -144,7 +165,9 @@ B=arch/arm64/boot
 cp "$B/Image" .config Module.symvers System.map "$D/"
 cp "$B/dts/exynos/s5e8835.dtb" "$D/"
 for f in "${DTBOS[@]}"; do cp "$B/dts/$f" "$D/dtbo/"; done
-find . -path ./toolchain -prune -o -name '*.ko' -exec cp {} "$D/modules/" \;
+while IFS= read -r -d '' module; do
+  cp --parents "$module" "$D/modules/"
+done < <(find . -path ./toolchain -prune -o -name '*.ko' -print0)
 [[ -n "$(ls -A "$D/modules")" ]] || { echo "ERROR: no hay módulos" >&2; exit 1; }
 
 printf 'android=%s\nsource_sha256=%s\nfpk=%s\nksu=%s\nksu_commit=%s\n' \
