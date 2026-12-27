@@ -2,9 +2,7 @@ name: FPK Manager core tests
 
 on:
   push:
-    branches:
-      - main
-      - work/**
+    branches: [main, 'work/**']
   pull_request:
   workflow_dispatch:
 
@@ -20,19 +18,13 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - name: Compile platform-independent core
+      - name: Compile and run read-only core tests
         run: |
           set -euo pipefail
-          mkdir -p build/classes build/test
-          javac --release 8 -d build/classes app/src/io/fpk/manager/Core.java
-          javac --release 8 -cp build/classes -d build/test app/test/CoreTest.java
-      - name: Run fake-sysfs profile tests
-        run: |
-          set -euo pipefail
-          F="$RUNNER_TEMP/fpk-fakesys"
-          mkdir -p "$F/kernel/fpk" "$F/kernel/gpu"
-          printf 'balanced\n' > "$F/kernel/fpk/profile"
-          printf '221000 351000 455000 552000 650000 754000 845000 949000\n' > "$F/kernel/gpu/gpu_freq_table"
-          printf '0\n' > "$F/kernel/gpu/gpu_min_clock"
-          printf '0\n' > "$F/kernel/gpu/gpu_max_clock"
-          java -cp build/classes:build/test CoreTest "$F"
+          mkdir -p build/classes
+          javac --release 8 -d build/classes app/src/io/fpk/manager/Core.java app/test/CoreTest.java
+          java -cp build/classes CoreTest
+          if grep -R -nE 'new ProcessBuilder|Runtime\.getRuntime|su -c' app/src/io/fpk/manager; then
+            echo "Manager must not launch privileged shell commands." >&2
+            exit 1
+          fi
