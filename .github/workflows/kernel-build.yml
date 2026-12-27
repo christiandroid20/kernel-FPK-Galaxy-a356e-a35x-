@@ -45,7 +45,7 @@ jobs:
             *) echo "::error::Versión Android no válida"; exit 2 ;;
           esac
           case "$VARIANT" in
-            stock|fpk) ;;
+            stock|custom) ;;
             *) echo "::error::Perfil no válido"; exit 2 ;;
           esac
           python3 - "$VERSIONS" >> "$GITHUB_OUTPUT" <<'PY'
@@ -130,7 +130,7 @@ jobs:
       - name: Verify detected Android source and selected profile
         env:
           EXPECTED_ANDROID: ${{ matrix.android }}
-          EXPECTED_FPK: ${{ inputs.variant == 'fpk' && '1' || '0' }}
+          EXPECTED_FPK: ${{ inputs.variant == 'custom' && '1' || '0' }}
           DETECTED_FILE: ${{ runner.temp }}/fpk-work/dist/source.txt
         run: |
           set -euo pipefail
