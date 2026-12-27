@@ -15,11 +15,6 @@ on:
           - stock
           - fpk
         default: stock
-      enable_ksu:
-        description: Experimental KernelSU-Next build (not recommended; RKP/KDP compatibility is unverified)
-        required: true
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -36,15 +31,13 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Validate inputs and scripts
+      - name: Validate inputs and builder syntax
         shell: bash
         run: |
           set -euo pipefail
           case "${{ inputs.variant }}" in stock|fpk) ;; *) echo "Invalid variant" >&2; exit 2;; esac
           [[ "${{ inputs.source_url }}" == https://* ]] || { echo "Only HTTPS source URLs are accepted" >&2; exit 2; }
           bash -n build.sh
-          bash -n app/build.sh
-          python3 -m py_compile check_modules.py
 
       - name: Install host dependencies
         run: |
@@ -64,13 +57,9 @@ jobs:
       - name: Build kernel
         env:
           FPK: ${{ inputs.variant == 'fpk' && '1' || '0' }}
-          KSU: ${{ inputs.enable_ksu && '1' || '0' }}
+          KSU: "0"
         run: |
           set -euo pipefail
-          if [[ "$KSU" == "1" && "$FPK" != "1" ]]; then
-            echo "KernelSU-Next is only offered with the FPK variant in this workflow." >&2
-            exit 2
-          fi
           bash build.sh "$RUNNER_TEMP/source.zip" "$RUNNER_TEMP/fpk-work"
 
       - name: Upload build artifacts
