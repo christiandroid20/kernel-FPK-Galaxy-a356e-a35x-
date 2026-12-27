@@ -88,7 +88,7 @@ count = sum(1 for item in text.splitlines() if item.strip() == line)
 if count > 1:
     raise SystemExit(f"ERROR: {line} aparece {count} veces en {path}")
 if count == 0:
-    path.write_text(text.rstrip() + "\\n\\n" + line + "\\n", encoding="utf-8")
+    path.write_text(text.rstrip() + "\n\n" + line + "\n", encoding="utf-8")
 text = path.read_text(encoding="utf-8")
 if sum(1 for item in text.splitlines() if item.strip() == line) != 1:
     raise SystemExit(f"ERROR: no se pudo asegurar una única declaración {line}")
