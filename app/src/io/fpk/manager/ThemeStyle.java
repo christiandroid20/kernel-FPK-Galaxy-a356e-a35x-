@@ -13,11 +13,14 @@ final class ThemeStyle {
     private final int accent = Color.rgb(105, 178, 255);
     private final int stroke = Color.rgb(43, 57, 80);
     private final int badge = Color.rgb(27, 45, 68);
+    private final float density;
 
-    private ThemeStyle() {}
+    private ThemeStyle(Context context) {
+        density = context.getResources().getDisplayMetrics().density;
+    }
 
     static ThemeStyle from(Context context) {
-        return new ThemeStyle();
+        return new ThemeStyle(context);
     }
 
     int background() { return background; }
@@ -37,6 +40,6 @@ final class ThemeStyle {
     }
 
     private int dp(int value) {
-        return (int)(value * 1.0f + 0.5f);
+        return (int)(value * density + 0.5f);
     }
 }
