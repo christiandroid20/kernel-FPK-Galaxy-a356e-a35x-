@@ -10,9 +10,15 @@ fi
 
 ZIP=$(realpath "$1")
 [[ -f "$ZIP" && -s "$ZIP" ]] || { echo "ERROR: archivo ZIP inexistente o vacío: $1" >&2; exit 2; }
-unzip -Z1 "$ZIP" | grep -qx 'Kernel.tar.gz' || {
-  echo "ERROR: el ZIP no contiene Kernel.tar.gz en la raíz" >&2; exit 1;
+# Materializar el listado evita SIGPIPE de unzip cuando grep -q termina pronto
+# bajo pipefail (falso negativo en algunos ZIP grandes).
+ZIP_ENTRIES=$(unzip -Z1 "$ZIP") || {
+  echo "ERROR: no se pudo listar el ZIP de Samsung" >&2; exit 1;
 }
+if ! grep -Fxq 'Kernel.tar.gz' <<< "$ZIP_ENTRIES"; then
+  echo "ERROR: el ZIP no contiene Kernel.tar.gz en la raíz" >&2
+  exit 1
+fi
 W=$(realpath -m "$2")
 HERE=$(dirname "$(realpath "$0")")
 FPK=${FPK:-0}
