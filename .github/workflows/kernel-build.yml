@@ -45,7 +45,7 @@ jobs:
           esac
           case "$VARIANT" in stock|fpk) ;; *) echo "Invalid variant" >&2; exit 2 ;; esac
           python3 - "$VERSIONS" >> "$GITHUB_OUTPUT" <<'PY'
-          import json, os, sys
+          import json, sys
           hashes = {
               15: "15ea323edf870cee8f704767b41aefba7f0b30276b84ab49197c3003e0693f31",
               16: "797b9a935634cd07ead5f22416ba3190d62d70450f42b5b234f2c3c3d6fb9751",
@@ -56,10 +56,7 @@ jobs:
               "android": version,
               "asset": f"SM-A356E_{version}_Opensource.zip",
               "sha256": hashes[version],
-              "source_url": (
-                  f"https://github.com/{os.environ['GITHUB_REPOSITORY']}"
-                  f"/releases/download/samsung-sources/SM-A356E_{version}_Opensource.zip"
-              ),
+              "source_path": f"sources/SM-A356E_{version}_Opensource.zip",
           } for version in versions]
           print("matrix=" + json.dumps({"include": include}, separators=(",", ":")))
           PY
@@ -73,7 +70,7 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 350
     steps:
-      - name: Checkout
+      - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Validate builder
@@ -82,19 +79,24 @@ jobs:
           set -euo pipefail
           bash -n build.sh
 
-      - name: Download and verify Samsung source
+      - name: Fetch selected Samsung source from Git LFS
         env:
-          SOURCE_URL: ${{ matrix.source_url }}
+          SOURCE_PATH: ${{ matrix.source_path }}
           SOURCE_ASSET: ${{ matrix.asset }}
           EXPECTED_SHA256: ${{ matrix.sha256 }}
         run: |
           set -euo pipefail
-          echo "Android ${{ matrix.android }} — $SOURCE_ASSET"
-          curl --fail --location --retry 3 --retry-all-errors \
-            --output "$RUNNER_TEMP/source.zip" "$SOURCE_URL" || {
-              echo "::error::No se pudo descargar $SOURCE_ASSET. Carga el ZIP como asset del Release con etiqueta samsung-sources."
-              exit 1
-            }
+          command -v git-lfs >/dev/null 2>&1 || {
+            echo "::error::Git LFS no está instalado en el runner."
+            exit 1
+          }
+          git lfs install --local
+          git lfs pull --include="$SOURCE_PATH" --exclude=""
+          [[ -s "$GITHUB_WORKSPACE/$SOURCE_PATH" ]] || {
+            echo "::error::No existe el paquete fuente LFS: $SOURCE_PATH. Sube el ZIP correspondiente a sources/."
+            exit 1
+          }
+          cp -- "$GITHUB_WORKSPACE/$SOURCE_PATH" "$RUNNER_TEMP/source.zip"
           ACTUAL_SHA256="$(sha256sum "$RUNNER_TEMP/source.zip" | awk '{print $1}')"
           echo "$ACTUAL_SHA256  $SOURCE_ASSET" | tee "$RUNNER_TEMP/source.sha256"
           if [[ "$ACTUAL_SHA256" != "$EXPECTED_SHA256" ]]; then
