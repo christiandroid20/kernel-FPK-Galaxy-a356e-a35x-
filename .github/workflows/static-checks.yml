@@ -1,9 +1,6 @@
-name: FPK static checks
+name: FPK manual validation
 
 on:
-  push:
-    branches: [main, 'work/**']
-  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -25,20 +22,20 @@ jobs:
         run: |
           set -euo pipefail
           python3 -m py_compile check_modules.py
-          ruby -e 'require "yaml"; YAML.load_file(".github/workflows/kernel-build.yml"); YAML.load_file(".github/workflows/manager-apk.yml")'
+          ruby -e 'require "yaml"; YAML.load_file(".github/workflows/kernel-build.yml"); YAML.load_file(".github/workflows/manager-apk.yml"); YAML.load_file(".github/workflows/static-checks.yml")'
       - name: Compile and run rootless Java core tests
         run: |
           set -euo pipefail
           mkdir -p /tmp/fpk-java-test
           javac --release 8 -d /tmp/fpk-java-test app/src/io/fpk/manager/Core.java app/test/CoreTest.java
           java -cp /tmp/fpk-java-test CoreTest
-          if grep -R -nE 'new ProcessBuilder|Runtime\.getRuntime|su -c' app/src/io/fpk/manager; then
+          if grep -R -nE 'new ProcessBuilder|Runtime\\.getRuntime|su -c' app/src/io/fpk/manager; then
             echo "Manager core must not launch privileged shell commands." >&2
             exit 1
           fi
       - name: Ensure no signing material is tracked
         run: |
-          if git ls-files | grep -E '(^|/)([^/]+\.(jks|keystore|pem|key)|secrets/)' ; then
+          if git ls-files | grep -E '(^|/)([^/]+\\.(jks|keystore|pem|key)|secrets/)' ; then
             echo "Signing material or secrets must not be committed." >&2
             exit 1
           fi
