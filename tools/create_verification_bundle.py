@@ -61,10 +61,14 @@ def main() -> int:
             key, value = line.split("=", 1)
             source[key] = value
     expected_fpk = "1" if args.variant == "custom" else "0"
+    config = (dist / ".config").read_text(encoding="utf-8", errors="replace")
+    fpk_config_matches = ("CONFIG_FPK_CPU=y" in config) if args.variant == "custom" else ("CONFIG_FPK_CPU=y" not in config)
+    ksu_config_disabled = "CONFIG_KSU=y" not in config
     checks = {
         "android_source_matches": source.get("android") == args.android,
         "variant_matches": source.get("fpk") == expected_fpk,
-        "kernel_su_disabled": source.get("ksu") == "0",
+        "fpk_config_matches": fpk_config_matches,
+        "kernel_su_disabled": source.get("ksu") == "0" and ksu_config_disabled,
         "arm64_image_header": True,
         "sha256_manifest_valid": True,
         "modules_present": len(modules) > 0,
