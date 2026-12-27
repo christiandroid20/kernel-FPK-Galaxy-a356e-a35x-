@@ -5,6 +5,7 @@ import argparse
 import hashlib
 import json
 import pathlib
+import subprocess
 import sys
 import zipfile
 from datetime import datetime, timezone
@@ -44,7 +45,6 @@ def main() -> int:
         raise SystemExit("ERROR: Image does not have the expected ARM64 Image header")
 
     # Verify the builder's complete per-file checksum list before packaging.
-    import subprocess
     subprocess.run(["sha256sum", "--strict", "--check", "SHA256SUMS"],
                    cwd=dist, check=True, stdout=subprocess.PIPE, text=True)
 
