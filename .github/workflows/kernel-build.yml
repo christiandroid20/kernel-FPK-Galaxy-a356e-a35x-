@@ -1,11 +1,19 @@
-name: FPK A35 kernel build
+name: FPK A35 kernel build matrix
 
 on:
   workflow_dispatch:
     inputs:
-      source_url:
-        description: Direct HTTPS URL to the official Samsung SM-A356E open-source ZIP (Android 15/16/17)
-        required: true
+      source_url_a15:
+        description: Official Samsung SM-A356E Android 15 source ZIP URL (optional)
+        required: false
+        type: string
+      source_url_a16:
+        description: Official Samsung SM-A356E Android 16 source ZIP URL (optional)
+        required: false
+        type: string
+      source_url_a17:
+        description: Official Samsung SM-A356E Android 17 source ZIP URL (optional)
+        required: false
         type: string
       variant:
         description: Build variant
@@ -22,21 +30,60 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  validate:
+    runs-on: ubuntu-22.04
+    outputs:
+      has_sources: ${{ steps.check.outputs.has_sources }}
+    steps:
+      - id: check
+        shell: bash
+        env:
+          A15: ${{ inputs.source_url_a15 }}
+          A16: ${{ inputs.source_url_a16 }}
+          A17: ${{ inputs.source_url_a17 }}
+          VARIANT: ${{ inputs.variant }}
+        run: |
+          set -euo pipefail
+          case "$VARIANT" in stock|fpk) ;; *) echo "Invalid variant" >&2; exit 2;; esac
+          count=0
+          for url in "$A15" "$A16" "$A17"; do
+            if [[ -n "$url" ]]; then
+              python3 -c 'import os,sys,urllib.parse; u=urllib.parse.urlparse(os.environ["URL"]); sys.exit(0 if u.scheme=="https" and u.hostname else 2)' URL="$url"
+              count=$((count + 1))
+            fi
+          done
+          [[ "$count" -gt 0 ]] || { echo "Provide at least one official source URL." >&2; exit 2; }
+          echo "has_sources=true" >> "$GITHUB_OUTPUT"
+
   build:
+    needs: validate
+    if: needs.validate.outputs.has_sources == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - android: 15
+            source_url: ${{ inputs.source_url_a15 }}
+          - android: 16
+            source_url: ${{ inputs.source_url_a16 }}
+          - android: 17
+            source_url: ${{ inputs.source_url_a17 }}
+    if: matrix.source_url != ''
     runs-on: ubuntu-22.04
     timeout-minutes: 350
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Validate inputs and builder syntax
+      - name: Validate builder and input
         shell: bash
         env:
-          SOURCE_URL: ${{ inputs.source_url }}
+          SOURCE_URL: ${{ matrix.source_url }}
           BUILD_VARIANT: ${{ inputs.variant }}
+          EXPECTED_ANDROID: ${{ matrix.android }}
         run: |
           set -euo pipefail
-          case "$BUILD_VARIANT" in stock|fpk) ;; *) echo "Invalid variant" >&2; exit 2;; esac
+          case "$BUILD_VARIANT" in stock|fpk) ;; *) exit 2;; esac
           python3 -c 'import os,sys,urllib.parse; u=urllib.parse.urlparse(os.environ["SOURCE_URL"]); sys.exit(0 if u.scheme=="https" and u.hostname else 2)'
           bash -n build.sh
 
@@ -49,7 +96,7 @@ jobs:
 
       - name: Download Samsung source
         env:
-          SOURCE_URL: ${{ inputs.source_url }}
+          SOURCE_URL: ${{ matrix.source_url }}
         run: |
           set -euo pipefail
           curl --fail --location --retry 3 --retry-all-errors "$SOURCE_URL" -o "$RUNNER_TEMP/source.zip"
@@ -63,11 +110,19 @@ jobs:
           set -euo pipefail
           bash build.sh "$RUNNER_TEMP/source.zip" "$RUNNER_TEMP/fpk-work"
 
+      - name: Verify detected Android source
+        env:
+          EXPECTED_ANDROID: ${{ matrix.android }}
+          DETECTED_FILE: ${{ runner.temp }}/fpk-work/dist/source.txt
+        run: |
+          set -euo pipefail
+          grep -qx "android=$EXPECTED_ANDROID" "$DETECTED_FILE"
+
       - name: Upload build artifacts
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: fpk-a35-${{ inputs.variant }}-${{ github.run_number }}
+          name: fpk-a35-android-${{ matrix.android }}-${{ inputs.variant }}-${{ github.run_number }}
           path: ${{ runner.temp }}/fpk-work/dist/
           include-hidden-files: true
           if-no-files-found: error
@@ -77,7 +132,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: fpk-a35-failed-${{ github.run_number }}
+          name: fpk-a35-android-${{ matrix.android }}-failed-${{ github.run_number }}
           path: |
             ${{ runner.temp }}/fpk-work/dist/*.log
             ${{ runner.temp }}/fpk-work/dist/*.txt
