@@ -1,0 +1,150 @@
+#!/usr/bin/env bash
+# FPK A35: kernel Samsung stock + capa FPK opcional.
+# Uso: FPK=0|1 KSU=0|1 ./build.sh <Samsung_OpenSource.zip> <directorio_trabajo_vacio>
+set -euo pipefail
+
+if [[ $# -ne 2 ]]; then
+  echo "Uso: FPK=0|1 KSU=0|1 $0 <fuente-SM-A356E.zip> <directorio-trabajo-vacio>" >&2
+  exit 2
+fi
+
+ZIP=$(realpath "$1")
+W=$(realpath -m "$2")
+HERE=$(dirname "$(realpath "$0")")
+FPK=${FPK:-0}
+KSU=${KSU:-0}
+case "$FPK" in 0|1) ;; *) echo "ERROR: FPK debe ser 0 o 1" >&2; exit 2;; esac
+case "$KSU" in 0|1) ;; *) echo "ERROR: KSU debe ser 0 o 1" >&2; exit 2;; esac
+if [[ "$KSU" == "1" && "$FPK" != "1" ]]; then
+  echo "ERROR: KSU solo se permite en la variante FPK experimental" >&2
+  exit 2
+fi
+
+KSU_COMMIT=020e3080723f0bbff49f823f577608240a615888
+SRC_SHA=$(sha256sum "$ZIP" | awk '{print $1}')
+case "$SRC_SHA" in
+  15ea323edf870cee8f704767b41aefba7f0b30276b84ab49197c3003e0693f31) AND=15 ;;
+  797b9a935634cd07ead5f22416ba3190d62d70450f42b5b234f2c3c3d6fb9751) AND=16 ;;
+  cdc9f68317fa8a1814895449d8e305a74d822479a1383810dd3de48099cc188c) AND=17 ;;
+  *) echo "ERROR: fuente Samsung desconocida (SHA-256: $SRC_SHA)" >&2; exit 1 ;;
+esac
+echo "Base detectada: Android $AND (SM-A356E)"
+echo "Fuente SHA-256: $SRC_SHA"
+
+[[ ! -e "$W/src" ]] || { echo "ERROR: usa un directorio de trabajo limpio: $W" >&2; exit 1; }
+T=$W/src/toolchain
+D=$W/dist
+mkdir -p "$W/src" "$D/modules" "$D/dtbo"
+
+unzip -q "$ZIP" Kernel.tar.gz -d "$W"
+tar -xzf "$W/Kernel.tar.gz" -C "$W/src"
+
+fetch() {
+  local repo=$1 ref=$2 dest=$3
+  git init -q "$dest"
+  git -C "$dest" fetch -q --depth 1 "https://android.googlesource.com/$repo" "$ref"
+  git -C "$dest" checkout -q FETCH_HEAD
+  printf '%s %s\n' "$repo" "$(git -C "$dest" rev-parse HEAD)" >> "$D/toolchain-commits.txt"
+}
+
+# Clang r450784d indicado por README_Kernel.txt de Samsung Android 15/16/17.
+CLANG_REF=${CLANG_REF:-4bb6424cb1615af408ae80871131f4da8c4ddadf}
+KBUILD_REF=${KBUILD_REF:-master-kernel-build-2022}
+BTOOLS_REF=${BTOOLS_REF:-master-kernel-build-2022}
+KBTOOLS_REF=${KBTOOLS_REF:-master-kernel-build-2022}
+G=https://android.googlesource.com
+CL=$T/clang/host/linux-x86/clang-r450784d
+mkdir -p "$CL"
+curl -fL --retry 3 --retry-all-errors "$G/platform/prebuilts/clang/host/linux-x86/+archive/$CLANG_REF/clang-r450784d.tar.gz" | tar -xz -C "$CL"
+printf 'clang-r450784d %s\n' "$CLANG_REF" > "$D/toolchain-commits.txt"
+fetch kernel/build "$KBUILD_REF" "$T/build/kernel"
+fetch platform/prebuilts/build-tools "$BTOOLS_REF" "$T/prebuilts/build-tools"
+fetch kernel/prebuilts/build-tools "$KBTOOLS_REF" "$T/prebuilts/kernel-build-tools"
+
+for d in "$T/build/kernel/build-tools/path/linux-x86" \
+         "$T/build/kernel/build-tools/sysroot" \
+         "$T/prebuilts/kernel-build-tools/linux-x86/include"; do
+  [[ -d "$d" ]] || { echo "ERROR: falta componente oficial: $d" >&2; exit 1; }
+done
+"$CL/bin/clang" --version | tee "$D/compiler.txt" | grep -q 'r450784d'
+
+cd "$W/src"
+if [[ "$FPK" == "1" ]]; then
+  install -d drivers/fpk
+  cp -a "$HERE/kernel/fpk/." drivers/fpk/
+  grep -qE '^[[:space:]]*obj-y[[:space:]]*\+=[[:space:]]*fpk/' drivers/Makefile ||
+    printf '\nobj-y += fpk/\n' >> drivers/Makefile
+  grep -q 'source "drivers/fpk/Kconfig"' drivers/Kconfig ||
+    sed -i '/endmenu/i\source "drivers/fpk/Kconfig"' drivers/Kconfig
+fi
+
+if [[ "$KSU" == "1" ]]; then
+  git clone -q https://github.com/KernelSU-Next/KernelSU-Next KernelSU-Next
+  git -C KernelSU-Next checkout -q "$KSU_COMMIT"
+  [[ "$(git -C KernelSU-Next rev-list --count HEAD)" == "3769" ]] ||
+    { echo "ERROR: historial KernelSU-Next inesperado" >&2; exit 1; }
+  git -C KernelSU-Next apply "$HERE/patches/ksu-sin-ocultamiento.patch"
+  ln -s ../KernelSU-Next/kernel drivers/kernelsu
+  printf '\nobj-$(CONFIG_KSU) += kernelsu/\n' >> drivers/Makefile
+  sed -i '/endmenu/i\source "drivers/kernelsu/Kconfig"' drivers/Kconfig
+fi
+
+export PATH="$CL/bin:$T/build/kernel/build-tools/path/linux-x86:$PATH"
+KBT=$T/prebuilts/kernel-build-tools/linux-x86
+export HOSTCFLAGS="--sysroot=$T/build/kernel/build-tools/sysroot -I$KBT/include"
+export HOSTLDFLAGS="--sysroot=$T/build/kernel/build-tools/sysroot -Wl,-rpath,$KBT/lib64 -L $KBT/lib64 -fuse-ld=lld --rtlib=compiler-rt"
+export DTC_FLAGS="-@" PLATFORM_VERSION=13 ANDROID_MAJOR_VERSION=t LLVM=1 DEPMOD=depmod ARCH=arm64 TARGET_SOC=s5e8835
+export KBUILD_BUILD_TIMESTAMP="2025-06-05 00:00:00 UTC"
+export KBUILD_BUILD_USER=fpk KBUILD_BUILD_HOST=fpk
+
+PAHOLE_ARG=()
+[[ -x "$KBT/bin/pahole" ]] && PAHOLE_ARG=(PAHOLE="$KBT/bin/pahole")
+DTBOS=(
+  samsung/a35x/a35x_mea_jv_w00_r00.dtbo
+  samsung/a35x/a35x_mea_jv_w00_r03.dtbo
+  samsung/a35x/a35x_mea_jv_w00_r05.dtbo
+)
+
+{
+  set -x
+  make "${PAHOLE_ARG[@]}" s5e8835-a35xjvxx_defconfig
+  if [[ "$FPK" == "1" ]]; then
+    ./scripts/config -e FPK_CPU
+    make olddefconfig
+  fi
+  if [[ "$KSU" == "1" ]]; then
+    ./scripts/config -e KSU
+    make olddefconfig
+  fi
+  make "${PAHOLE_ARG[@]}" -j"$(nproc)"
+  make "${PAHOLE_ARG[@]}" "${DTBOS[@]}"
+  set +x
+} 2>&1 | tee "$D/build.log"
+
+for s in UH RKP KDP_CRED CFI_CLANG LTO_CLANG_THIN SECURITY_SELINUX SECURITY_DEFEX PROCA FIVE; do
+  grep -q "^CONFIG_$s=y" .config || { echo "ERROR: falta CONFIG_$s" >&2; exit 1; }
+done
+if [[ "$KSU" == "1" ]]; then
+  grep -q '^CONFIG_KSU=y' .config || { echo "ERROR: KSU no quedó activo" >&2; exit 1; }
+else
+  ! grep -q '^CONFIG_KSU=' .config || { echo "ERROR: build stock/FPK contiene KSU" >&2; exit 1; }
+fi
+if [[ "$FPK" == "1" ]]; then
+  grep -q '^CONFIG_FPK_CPU=y' .config || { echo "ERROR: FPK_CPU no quedó activo" >&2; exit 1; }
+fi
+
+B=arch/arm64/boot
+[[ -s "$B/Image" ]] || { echo "ERROR: falta Image" >&2; exit 1; }
+[[ "$(od -An -c -j56 -N4 "$B/Image" | tr -d ' ')" == "ARMd" ]] ||
+  { echo "ERROR: Image no es ARM64" >&2; exit 1; }
+cp "$B/Image" .config Module.symvers System.map "$D/"
+cp "$B/dts/exynos/s5e8835.dtb" "$D/"
+for f in "${DTBOS[@]}"; do cp "$B/dts/$f" "$D/dtbo/"; done
+find . -path ./toolchain -prune -o -name '*.ko' -exec cp {} "$D/modules/" \;
+[[ -n "$(ls -A "$D/modules")" ]] || { echo "ERROR: no hay módulos" >&2; exit 1; }
+
+printf 'android=%s\nsource_sha256=%s\nfpk=%s\nksu=%s\nksu_commit=%s\n' \
+  "$AND" "$SRC_SHA" "$FPK" "$KSU" "$([[ "$KSU" == "1" ]] && echo "$KSU_COMMIT" || echo "-")" > "$D/source.txt"
+(cd "$D" && find . -type f ! -name SHA256SUMS -exec sha256sum {} + | sort -k2 > SHA256SUMS)
+echo "Build completada. Artefactos de compilación en: $D"
+echo "ATENCIÓN: los artefactos NO son instaladores flasheables."
