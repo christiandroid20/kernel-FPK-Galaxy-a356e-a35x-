@@ -153,6 +153,32 @@ jobs:
           grep -qx "fpk=$EXPECTED_FPK" "$DETECTED_FILE"
           grep -qx "ksu=0" "$DETECTED_FILE"
 
+      - name: Create non-flashable verification bundle
+        if: success()
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/fpk-verification"
+          python3 tools/create_verification_bundle.py \
+            "$RUNNER_TEMP/fpk-work/dist" \
+            "$RUNNER_TEMP/fpk-verification/FPK-A35-VERIFY-Android-${{ matrix.android }}-${{ inputs.variant || 'stock' }}-run-${{ github.run_id }}.zip" \
+            --android "${{ matrix.android }}" \
+            --variant "${{ inputs.variant || 'stock' }}" \
+            --commit "$GITHUB_SHA" \
+            --run-id "$GITHUB_RUN_ID" \
+            --run-attempt "$GITHUB_RUN_ATTEMPT"
+
+      - name: Upload verification bundle
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fpk-a35-verification-android-${{ matrix.android }}-${{ inputs.variant || 'stock' }}-${{ github.run_number }}
+          path: |
+            ${{ runner.temp }}/fpk-verification/*.zip
+            ${{ runner.temp }}/fpk-verification/*.sha256
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Upload build artifacts
         if: success()
         uses: actions/upload-artifact@v4
