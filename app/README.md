@@ -5,6 +5,7 @@ Native Android Java manager for Samsung Galaxy A35 (SM-A356E).
 - Retains the 0.6.4 design system: Classic Plum, Girly and One UI.
 - Live CPU, thermal, battery and available GPU telemetry.
 - Reads the FPK ABI from /sys/kernel/fpk/profile and /sys/kernel/fpk/capabilities.
+- Resolves visible profile labels to the exact token advertised by either the current API 2 ABI or the legacy API 1 ABI.
 - Adds profile selection and a narrowly scoped root bridge for the FPK profile node.
 - Applies only implemented profiles and verifies the kernel readback.
 - Shows Undervolt as unavailable while the current kernel reports unsupported.
