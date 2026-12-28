@@ -1,4 +1,4 @@
-# FPK Kernel Manager 0.6.4-dev — control integration
+# FPK Kernel Manager 0.6.5-dev — control integration
 
 Native Android Java manager for Samsung Galaxy A35 (SM-A356E).
 
@@ -27,4 +27,9 @@ Galaxy S/Gaming currently share the same CPU action, and Balanced/Interactive bo
 
 ## Build
 
-Run gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug from the repository root. This builds the Android app only, not the kernel.
+Run `gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug` from the repository root. The manual core workflow also runs the plain-JVM ABI and root-allowlist smoke tests. This builds the Android app only, not the kernel.
+
+## Release identity
+
+- Version name: `0.6.5-dev` (version code 13).
+- The existing Classic Plum, Girly and One UI assets and screen structure are retained; this update wires the profile controls to the kernel ABI without redesigning the interface.
