@@ -229,6 +229,7 @@ out:
 static int fpk_add(struct cpufreq_policy *policy)
 {
 	struct fpk_policy *p;
+	s32 new_min, new_max;
 	int ret;
 
 	list_for_each_entry(p, &fpk_policies, node) {
@@ -255,7 +256,7 @@ static int fpk_add(struct cpufreq_policy *policy)
 		goto remove_min;
 
 	ret = fpk_profile_values(policy, &profiles[READ_ONCE(active)],
-				 &p->min_value, &p->max_value);
+				 &new_min, &new_max);
 	if (ret)
 		goto remove_both;
 
@@ -263,11 +264,7 @@ static int fpk_add(struct cpufreq_policy *policy)
 	 * The requests currently hold defaults; apply the selected profile
 	 * before publishing this entry to readers and profile_store().
 	 */
-	p->min_value = FREQ_QOS_MIN_DEFAULT_VALUE;
-	p->max_value = FREQ_QOS_MAX_DEFAULT_VALUE;
-	ret = fpk_set_values(p,
-			     ({ s32 v; fpk_pick(policy, profiles[READ_ONCE(active)].floor_pct, false, &v); v; }),
-			     ({ s32 v; fpk_pick(policy, profiles[READ_ONCE(active)].cap_pct, true, &v); v; }));
+	ret = fpk_set_values(p, new_min, new_max);
 	if (ret)
 		goto remove_both;
 
@@ -422,11 +419,15 @@ static int __init fpk_cpu_init(void)
 	return 0;
 
 remove_policies:
-	while (!list_empty(&fpk_policies)) {
-		struct fpk_policy *p = list_first_entry(&fpk_policies,
-							struct fpk_policy, node);
+	for (;;) {
+		struct fpk_policy *p;
 
 		mutex_lock(&fpk_lock);
+		if (list_empty(&fpk_policies)) {
+			mutex_unlock(&fpk_lock);
+			break;
+		}
+		p = list_first_entry(&fpk_policies, struct fpk_policy, node);
 		list_del(&p->node);
 		freq_qos_remove_request(&p->max_req);
 		freq_qos_remove_request(&p->min_req);
