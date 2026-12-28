@@ -169,14 +169,29 @@ public class Main extends Activity {
         LinearLayout info=card(); gpuStatus=label("La disponibilidad depende del driver Mali y los permisos de lectura del firmware.",13,false,theme.primary()); info.addView(gpuStatus); addCard(info);
     }
     private void renderProfiles(){
-        section("Profiles  ♡","Perfiles locales y estado del kernel");
-        LinearLayout c=card(); c.addView(label("PERFIL DETECTADO",10,true,theme.accent()));
-        fpkValue=label("Interfaz FPK: buscando…",15,true,theme.primary()); c.addView(fpkValue); gap(8);
+        section("Profiles  ♡","Perfiles oficiales de ChristyKernel FPK v1");
+        LinearLayout c=card();
         c.addView(label("ESTADO EN VIVO",10,true,theme.accent2()));
-        c.addView(label("El perfil mostrado abajo se lee directamente de /sys/kernel/fpk/profile. Las capacidades se consultan en /sys/kernel/fpk/capabilities.",12,false,theme.secondary())); gap(8);
+        fpkValue=label("Interfaz FPK: buscando…",15,true,theme.primary()); c.addView(fpkValue); gap(8);
+        c.addView(label("GALAXY S MODE",12,true,theme.accent()));
+        c.addView(label("Permite llegar al OPP superior ya existente en la tabla de CPU. No añade overclock ni elimina límites térmicos.",12,false,theme.secondary())); gap(8);
+        c.addView(label("GAMING MODE",12,true,theme.accent()));
+        c.addView(label("CPU hasta el OPP superior. La GPU y la optimización de juegos siguen bajo el Game Booster original de Samsung.",12,false,theme.secondary())); gap(8);
+        c.addView(label("BALANCED MODE",12,true,theme.accent()));
+        c.addView(label("Perfil predeterminado y neutral: respeta schedutil, EMS y las políticas de energía y temperatura de Samsung.",12,false,theme.secondary())); gap(8);
+        c.addView(label("INTERACTIVE MODE",12,true,theme.accent()));
+        c.addView(label("Delega el impulso táctil al controlador input booster de Samsung; FPK no mantiene frecuencias mínimas artificiales.",12,false,theme.secondary())); gap(8);
+        c.addView(label("POWERSAVE MODE",12,true,theme.accent()));
+        c.addView(label("Limita la CPU al OPP válido inmediatamente inferior al máximo cuando la política expone más de un OPP.",12,false,theme.secondary())); gap(8);
+        c.addView(label("UNDERVOLT MODE",12,true,theme.accent()));
+        c.addView(label("No compatible en v1: no hay una interfaz de control de voltaje segura y validada. No se simula su aplicación.",12,false,theme.secondary())); gap(10);
         c.addView(label("SOLO LECTURA",11,true,theme.accent()));
-        c.addView(label("El Manager todavía no aplica perfiles. No se ofrecen selectores locales que puedan confundirse con cambios reales de rendimiento. El control se habilitará cuando exista un backend de privilegios seguro, validado y compatible con SELinux Enforcing.",12,false,theme.secondary()));
+        c.addView(label("El Manager muestra el estado y las capacidades publicadas por el kernel. No aplica perfiles ni escribe en sysfs; el backend privilegiado queda fuera de v1.",12,false,theme.secondary()));
         addCard(c);
+        LinearLayout nativeStack=card();
+        nativeStack.addView(label("SAMSUNG NATIVE STACK",10,true,theme.accent2()));
+        nativeStack.addView(label("Game Booster original: conservado. Driver Mali original: conservado para FPK v1. Mejoras Vulkan/OpenGL: evaluación separada para FPK v2. Audio, controles térmicos y respuesta táctil permanecen en las implementaciones Samsung.",12,false,theme.secondary()));
+        addCard(nativeStack);
     }
     private void renderKernel(){
         section("Kernel lab","Información del sistema · diagnóstico");

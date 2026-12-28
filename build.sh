@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# FPK A35: kernel Samsung stock + capa FPK opcional.
-# Uso: FPK=0|1 KSU=0|1 ./build.sh <Samsung_OpenSource.zip> <directorio_trabajo_vacio>
+# FPK A35: base Samsung + FPK Stock sin root por defecto.
+# Uso: FPK=1 KSU=0 ./build.sh <Samsung_OpenSource.zip> <directorio_trabajo_vacio>
+# FPK=0 es únicamente una build Samsung de referencia; KSU permanece separado.
 set -euo pipefail
 
 if [[ $# -ne 2 ]]; then
@@ -21,7 +22,7 @@ if ! grep -Fxq 'Kernel.tar.gz' <<< "$ZIP_ENTRIES"; then
 fi
 W=$(realpath -m "$2")
 HERE=$(dirname "$(realpath "$0")")
-FPK=${FPK:-0}
+FPK=${FPK:-1}
 KSU=${KSU:-0}
 case "$FPK" in 0|1) ;; *) echo "ERROR: FPK debe ser 0 o 1" >&2; exit 2;; esac
 case "$KSU" in 0|1) ;; *) echo "ERROR: KSU debe ser 0 o 1" >&2; exit 2;; esac
@@ -208,6 +209,30 @@ DTBOS=(
 {
   set -x
   make "${HOST_BUILD_ARGS[@]}" "${PAHOLE_ARG[@]}" s5e8835-a35xjvxx_defconfig
+
+  # Keep Android filesystem drivers available from the earliest mount.
+  for fs in EXT4_FS F2FS_FS EROFS_FS; do
+    ./scripts/config -e "$fs"
+  done
+  EROFS_ZIP_OPTION=0
+  if [[ -f fs/erofs/Kconfig ]] && grep -Eq '^[[:space:]]*config[[:space:]]+EROFS_FS_ZIP([[:space:]]|$)' fs/erofs/Kconfig; then
+    ./scripts/config -e EROFS_FS_ZIP
+    EROFS_ZIP_OPTION=1
+  fi
+  make "${HOST_BUILD_ARGS[@]}" "${PAHOLE_ARG[@]}" olddefconfig
+  for fs in EXT4_FS F2FS_FS EROFS_FS; do
+    grep -qx "CONFIG_${fs}=y" .config || {
+      echo "ERROR: CONFIG_${fs} debe quedar integrado (=y) para FPK A35." >&2
+      exit 1
+    }
+  done
+  if [[ "$EROFS_ZIP_OPTION" == "1" ]]; then
+    grep -qx 'CONFIG_EROFS_FS_ZIP=y' .config || {
+      echo "ERROR: EROFS_FS_ZIP está disponible pero no quedó habilitado." >&2
+      exit 1
+    }
+  fi
+
   if [[ "$FPK" == "1" ]]; then
     ./scripts/config -e FPK_CPU
     make "${HOST_BUILD_ARGS[@]}" olddefconfig
@@ -251,6 +276,118 @@ PY
 for s in UH RKP KDP_CRED CFI_CLANG LTO_CLANG_THIN SECURITY_SELINUX SECURITY_DEFEX PROCA FIVE; do
   grep -q "^CONFIG_$s=y" .config || { echo "ERROR: falta CONFIG_$s" >&2; exit 1; }
 done
+for fs in EXT4_FS F2FS_FS EROFS_FS; do
+  grep -qx "CONFIG_${fs}=y" .config || { echo "ERROR: falta CONFIG_${fs}=y" >&2; exit 1; }
+done
+grep -Eq '^CONFIG_MALI_DDK_VALHALL_[A-Za-z0-9_]+=y
+  grep -q '^CONFIG_KSU=y' .config || { echo "ERROR: KSU no quedó activo" >&2; exit 1; }
+else
+  ! grep -q '^CONFIG_KSU=' .config || { echo "ERROR: build stock/FPK contiene KSU" >&2; exit 1; }
+fi
+if [[ "$FPK" == "1" ]]; then
+  grep -q '^CONFIG_FPK_CPU=y' .config || { echo "ERROR: FPK_CPU no quedó activo" >&2; exit 1; }
+fi
+
+B=arch/arm64/boot
+[[ -s "$B/Image" ]] || { echo "ERROR: falta Image" >&2; exit 1; }
+[[ "$(od -An -c -j56 -N4 "$B/Image" | tr -d ' ')" == "ARMd" ]] ||
+  { echo "ERROR: Image no es ARM64" >&2; exit 1; }
+cp "$B/Image" .config Module.symvers System.map include/generated/compile.h include/config/kernel.release "$D/"
+cp "$B/dts/exynos/s5e8835.dtb" "$D/"
+for f in "${DTBOS[@]}"; do cp "$B/dts/$f" "$D/dtbo/"; done
+while IFS= read -r -d '' module; do
+  cp --parents "$module" "$D/modules/"
+done < <(find . -path ./toolchain -prune -o -name '*.ko' -print0)
+[[ -n "$(ls -A "$D/modules")" ]] || { echo "ERROR: no hay módulos" >&2; exit 1; }
+
+printf 'android=%s\nsource_sha256=%s\nfpk=%s\nksu=%s\nksu_commit=%s\nbuilder=%s\nbuild_host=%s\nkbuild_build_timestamp=%s\nkernel_release=%s\n' \
+  "$AND" "$SRC_SHA" "$FPK" "$KSU" "$([[ "$KSU" == "1" ]] && echo "$KSU_COMMIT" || echo "-")" \
+  "Ana Christy Vela" "ChristyGaming18" "$KBUILD_BUILD_TIMESTAMP" "$ACTUAL_KERNEL_RELEASE" > "$D/source.txt"
+(cd "$D" && find . -type f ! -name SHA256SUMS -exec sha256sum {} + | sort -k2 > SHA256SUMS)
+echo "Build completada. Artefactos de compilación en: $D"
+echo "ATENCIÓN: los artefactos NO son instaladores flasheables."
+ .config || {
+  echo "ERROR: no se encontró un DDK Mali Valhall Samsung habilitado." >&2; exit 1;
+}
+grep -Eq '^CONFIG_MALI_MIDGARD=(y|m)
+  grep -q '^CONFIG_KSU=y' .config || { echo "ERROR: KSU no quedó activo" >&2; exit 1; }
+else
+  ! grep -q '^CONFIG_KSU=' .config || { echo "ERROR: build stock/FPK contiene KSU" >&2; exit 1; }
+fi
+if [[ "$FPK" == "1" ]]; then
+  grep -q '^CONFIG_FPK_CPU=y' .config || { echo "ERROR: FPK_CPU no quedó activo" >&2; exit 1; }
+fi
+
+B=arch/arm64/boot
+[[ -s "$B/Image" ]] || { echo "ERROR: falta Image" >&2; exit 1; }
+[[ "$(od -An -c -j56 -N4 "$B/Image" | tr -d ' ')" == "ARMd" ]] ||
+  { echo "ERROR: Image no es ARM64" >&2; exit 1; }
+cp "$B/Image" .config Module.symvers System.map include/generated/compile.h include/config/kernel.release "$D/"
+cp "$B/dts/exynos/s5e8835.dtb" "$D/"
+for f in "${DTBOS[@]}"; do cp "$B/dts/$f" "$D/dtbo/"; done
+while IFS= read -r -d '' module; do
+  cp --parents "$module" "$D/modules/"
+done < <(find . -path ./toolchain -prune -o -name '*.ko' -print0)
+[[ -n "$(ls -A "$D/modules")" ]] || { echo "ERROR: no hay módulos" >&2; exit 1; }
+
+printf 'android=%s\nsource_sha256=%s\nfpk=%s\nksu=%s\nksu_commit=%s\nbuilder=%s\nbuild_host=%s\nkbuild_build_timestamp=%s\nkernel_release=%s\n' \
+  "$AND" "$SRC_SHA" "$FPK" "$KSU" "$([[ "$KSU" == "1" ]] && echo "$KSU_COMMIT" || echo "-")" \
+  "Ana Christy Vela" "ChristyGaming18" "$KBUILD_BUILD_TIMESTAMP" "$ACTUAL_KERNEL_RELEASE" > "$D/source.txt"
+(cd "$D" && find . -type f ! -name SHA256SUMS -exec sha256sum {} + | sort -k2 > SHA256SUMS)
+echo "Build completada. Artefactos de compilación en: $D"
+echo "ATENCIÓN: los artefactos NO son instaladores flasheables."
+ .config || {
+  echo "ERROR: no se encontró el driver Mali kbase/Midgard Samsung." >&2; exit 1;
+}
+config_state() {
+  local symbol="$1"
+  if grep -qx "CONFIG_${symbol}=y" .config; then echo y
+  elif grep -qx "CONFIG_${symbol}=m" .config; then echo m
+  else echo n
+  fi
+}
+MALI_DDK_CONFIG="$(grep -E '^CONFIG_MALI_DDK_VALHALL_[A-Za-z0-9_]+=y
+  grep -q '^CONFIG_KSU=y' .config || { echo "ERROR: KSU no quedó activo" >&2; exit 1; }
+else
+  ! grep -q '^CONFIG_KSU=' .config || { echo "ERROR: build stock/FPK contiene KSU" >&2; exit 1; }
+fi
+if [[ "$FPK" == "1" ]]; then
+  grep -q '^CONFIG_FPK_CPU=y' .config || { echo "ERROR: FPK_CPU no quedó activo" >&2; exit 1; }
+fi
+
+B=arch/arm64/boot
+[[ -s "$B/Image" ]] || { echo "ERROR: falta Image" >&2; exit 1; }
+[[ "$(od -An -c -j56 -N4 "$B/Image" | tr -d ' ')" == "ARMd" ]] ||
+  { echo "ERROR: Image no es ARM64" >&2; exit 1; }
+cp "$B/Image" .config Module.symvers System.map include/generated/compile.h include/config/kernel.release "$D/"
+cp "$B/dts/exynos/s5e8835.dtb" "$D/"
+for f in "${DTBOS[@]}"; do cp "$B/dts/$f" "$D/dtbo/"; done
+while IFS= read -r -d '' module; do
+  cp --parents "$module" "$D/modules/"
+done < <(find . -path ./toolchain -prune -o -name '*.ko' -print0)
+[[ -n "$(ls -A "$D/modules")" ]] || { echo "ERROR: no hay módulos" >&2; exit 1; }
+
+printf 'android=%s\nsource_sha256=%s\nfpk=%s\nksu=%s\nksu_commit=%s\nbuilder=%s\nbuild_host=%s\nkbuild_build_timestamp=%s\nkernel_release=%s\n' \
+  "$AND" "$SRC_SHA" "$FPK" "$KSU" "$([[ "$KSU" == "1" ]] && echo "$KSU_COMMIT" || echo "-")" \
+  "Ana Christy Vela" "ChristyGaming18" "$KBUILD_BUILD_TIMESTAMP" "$ACTUAL_KERNEL_RELEASE" > "$D/source.txt"
+(cd "$D" && find . -type f ! -name SHA256SUMS -exec sha256sum {} + | sort -k2 > SHA256SUMS)
+echo "Build completada. Artefactos de compilación en: $D"
+echo "ATENCIÓN: los artefactos NO son instaladores flasheables."
+ .config | cut -d= -f1 | paste -sd, -)"
+{
+  printf 'mali_ddk=%s\n' "$MALI_DDK_CONFIG"
+  printf 'mali_kbase=%s\n' "$(config_state MALI_MIDGARD)"
+  for symbol in INPUT_TOUCHSCREEN_TCLMV2 SEC_INPUT_BOOSTER SND_SOC_SAMSUNG_ABOX SND_SOC_SAMSUNG_EXYNOS8835_AUDIO THERMAL CPU_FREQ_THERMAL DEVFREQ_THERMAL GPU_THERMAL EXYNOS_THERMAL_V2 EXYNOS_ACPM_THERMAL; do
+    printf '%s=%s\n' "$symbol" "$(config_state "$symbol")"
+  done
+  for symbol in EXT4_FS F2FS_FS EROFS_FS EROFS_FS_ZIP; do
+    printf '%s=%s\n' "$symbol" "$(config_state "$symbol")"
+  done
+  printf 'game_booster=Samsung_native_untouched\n'
+  printf 'gpu_driver=Samsung_stock_unchanged\n'
+  printf 'undervolt=unsupported\n'
+} > "$D/native-stack.txt"
+
 if [[ "$KSU" == "1" ]]; then
   grep -q '^CONFIG_KSU=y' .config || { echo "ERROR: KSU no quedó activo" >&2; exit 1; }
 else

@@ -12,30 +12,37 @@
 #include <linux/errno.h>
 #include <linux/init.h>
 #include <linux/kernel.h>
+#include <linux/kconfig.h>
 #include <linux/kobject.h>
-#include <linux/math64.h>
 #include <linux/mutex.h>
 #include <linux/pm_qos.h>
 #include <linux/slab.h>
 #include <linux/sysfs.h>
 
+enum fpk_profile_action {
+	FPK_PROFILE_NATIVE,
+	FPK_PROFILE_MAXIMUM,
+	FPK_PROFILE_POWERSAVE,
+	FPK_PROFILE_UNSUPPORTED,
+};
+
 struct fpk_profile {
 	const char *name;
-	unsigned int floor_pct;
-	unsigned int cap_pct;
+	enum fpk_profile_action action;
 };
 
 /*
- * Percentages are mapped to the valid frequency table of EACH policy.
- * They are generic initial presets, not A35 silicon calibration. Final
- * tuning requires measurements on the SM-A356E and remains separate from OC.
+ * Only use OPPs exposed by each Samsung CPU policy. No guessed MHz/voltage.
+ * Native profiles retain Samsung schedutil/EMS, input booster and thermal
+ * limits. Samsung Game Booster remains responsible for game/GPU tuning.
  */
 static const struct fpk_profile profiles[] = {
-	{ "balanced",    0,   0 },
-	{ "interactive", 40,  0 },
-	{ "gaming",      50,  0 },
-	{ "powersave",   0,  70 },
-	{ "performance", 70,  0 },
+	{ "Galaxy S Mode",    FPK_PROFILE_MAXIMUM },
+	{ "Gaming Mode",      FPK_PROFILE_MAXIMUM },
+	{ "Balanced Mode",    FPK_PROFILE_NATIVE },
+	{ "Interactive Mode", FPK_PROFILE_NATIVE },
+	{ "PowerSave Mode",   FPK_PROFILE_POWERSAVE },
+	{ "Undervolt Mode",   FPK_PROFILE_UNSUPPORTED },
 };
 
 struct fpk_policy {
@@ -57,22 +64,17 @@ struct fpk_change {
 
 static LIST_HEAD(fpk_policies);
 static DEFINE_MUTEX(fpk_lock);
-static unsigned int active;
+static unsigned int active = 2; /* Balanced Mode: neutral Samsung defaults. */
 
-static int fpk_pick(struct cpufreq_policy *policy, unsigned int pct,
-		    bool cap, s32 *result)
+/* Find the top two valid OPPs without assuming the table's ordering. */
+static int fpk_find_top_opps(struct cpufreq_policy *policy,
+			     unsigned int *highest, unsigned int *second)
 {
 	struct cpufreq_frequency_table *pos;
-	unsigned int min_freq = UINT_MAX, max_freq = 0, target;
-	unsigned int selected = 0;
 
-	if (!pct) {
-		*result = cap ? FREQ_QOS_MAX_DEFAULT_VALUE :
-				FREQ_QOS_MIN_DEFAULT_VALUE;
-		return 0;
-	}
-
-	if (pct > 100 || !policy->freq_table)
+	*highest = 0;
+	*second = 0;
+	if (!policy->freq_table)
 		return -EINVAL;
 
 	cpufreq_for_each_valid_entry(pos, policy->freq_table) {
@@ -82,115 +84,45 @@ static int fpk_pick(struct cpufreq_policy *policy, unsigned int pct,
 			continue;
 		if (policy->cpuinfo.max_freq && freq > policy->cpuinfo.max_freq)
 			continue;
-
-		min_freq = min(min_freq, freq);
-		max_freq = max(max_freq, freq);
-	}
-
-	if (!max_freq || min_freq == UINT_MAX)
-		return -ENODATA;
-
-	target = (unsigned int)div_u64((u64)max_freq * pct, 100);
-	target = clamp(target, min_freq, max_freq);
-
-	/*
-	 * A minimum request rounds UP to a supported OPP; a maximum request
-	 * rounds DOWN. Never request a frequency absent from this policy table.
-	 */
-	cpufreq_for_each_valid_entry(pos, policy->freq_table) {
-		unsigned int freq = pos->frequency;
-
-		if (freq < min_freq || freq > max_freq)
-			continue;
-
-		if (!cap) {
-			if (freq >= target && (!selected || freq < selected))
-				selected = freq;
-		} else {
-			if (freq <= target && freq > selected)
-				selected = freq;
+		if (freq > *highest) {
+			*second = *highest;
+			*highest = freq;
+		} else if (freq < *highest && freq > *second) {
+			*second = freq;
 		}
 	}
-
-	if (!selected)
-		selected = cap ? min_freq : max_freq;
-
-	*result = (s32)selected;
-	return 0;
+	return *highest ? 0 : -ENODATA;
 }
 
 static int fpk_profile_values(struct cpufreq_policy *policy,
 			      const struct fpk_profile *profile,
 			      s32 *min_value, s32 *max_value)
 {
+	unsigned int highest, second;
 	int ret;
 
-	ret = fpk_pick(policy, profile->floor_pct, false, min_value);
-	if (ret)
-		return ret;
-
-	ret = fpk_pick(policy, profile->cap_pct, true, max_value);
-	if (ret)
-		return ret;
-
-	if (*min_value != FREQ_QOS_MIN_DEFAULT_VALUE &&
-	    *max_value != FREQ_QOS_MAX_DEFAULT_VALUE &&
-	    *min_value > *max_value)
-		return -ERANGE;
-
-	return 0;
-}
-
-/* Caller holds fpk_lock. Values are committed only after both QoS updates. */
-static int fpk_set_values(struct fpk_policy *p, s32 min_value, s32 max_value)
-{
-	s32 old_min = p->min_value;
-	int ret, rollback;
-
-	ret = freq_qos_update_request(&p->min_req, min_value);
-	if (ret < 0)
-		return ret;
-	p->min_value = min_value;
-
-	ret = freq_qos_update_request(&p->max_req, max_value);
-	if (ret < 0) {
-		/*
-		 * Keep software state synchronized with the min request even if
-		 * rollback fails, so the caller can retry restoring the old pair.
-		 */
-		rollback = freq_qos_update_request(&p->min_req, old_min);
-		if (rollback < 0) {
-			pr_err("fpk_cpu: failed to roll back min QoS for policy%d: %d\n",
-			       p->policy->cpu, rollback);
-		} else {
-			p->min_value = old_min;
-		}
-		return ret;
+	*min_value = FREQ_QOS_MIN_DEFAULT_VALUE;
+	*max_value = FREQ_QOS_MAX_DEFAULT_VALUE;
+	switch (profile->action) {
+	case FPK_PROFILE_NATIVE:
+		return 0;
+	case FPK_PROFILE_MAXIMUM:
+		ret = fpk_find_top_opps(policy, &highest, &second);
+		if (ret)
+			return ret;
+		*max_value = (s32)highest;
+		return 0;
+	case FPK_PROFILE_POWERSAVE:
+		ret = fpk_find_top_opps(policy, &highest, &second);
+		if (ret)
+			return ret;
+		*max_value = (s32)(second ? second : highest);
+		return 0;
+	case FPK_PROFILE_UNSUPPORTED:
+		return -EOPNOTSUPP;
+	default:
+		return -EINVAL;
 	}
-
-	p->max_value = max_value;
-	return 0;
-}
-
-/* Best-effort rollback: restore both requests even if one update fails. */
-static int fpk_restore_values(struct fpk_policy *p, s32 min_value,
-			      s32 max_value)
-{
-	int min_ret, max_ret;
-
-	min_ret = freq_qos_update_request(&p->min_req, min_value);
-	if (min_ret >= 0)
-		p->min_value = min_value;
-
-	max_ret = freq_qos_update_request(&p->max_req, max_value);
-	if (max_ret >= 0)
-		p->max_value = max_value;
-
-	if (min_ret < 0)
-		return min_ret;
-	if (max_ret < 0)
-		return max_ret;
-	return 0;
 }
 
 /* Caller holds fpk_lock. All policies change together or are rolled back. */
@@ -200,6 +132,11 @@ static int fpk_apply_profile(unsigned int profile_index)
 	struct fpk_change *changes;
 	unsigned int count = 0, i = 0;
 	int ret = 0;
+
+	if (profile_index >= ARRAY_SIZE(profiles))
+		return -EINVAL;
+	if (profiles[profile_index].action == FPK_PROFILE_UNSUPPORTED)
+		return -EOPNOTSUPP;
 
 	list_for_each_entry(p, &fpk_policies, node)
 		count++;
@@ -395,14 +332,35 @@ static ssize_t capabilities_show(struct kobject *k, struct kobj_attribute *a,
 				 char *buf)
 {
 	int i;
-	int len = sysfs_emit(buf, "api=1\ncpu_profiles=");
+	int len = sysfs_emit(buf, "api=2\ncpu_profiles=");
 
 	for (i = 0; i < ARRAY_SIZE(profiles); i++)
 		len += sysfs_emit_at(buf, len, "%s%s", i ? "," : "",
 				     profiles[i].name);
 
 	return len + sysfs_emit_at(buf, len,
-				   "\ncontrol=freq_qos\noverclock=disabled\n");
+		"\ndefault=Balanced Mode\ncontrol=freq_qos"
+		"\ngalaxy_s=highest_existing_cpu_opp"
+		"\ngaming=highest_existing_cpu_opp;gpu=Samsung_Game_Booster"
+		"\ninteractive=Samsung_input_booster"
+		"\npowersave=one_valid_opp_below_top_when_available"
+		"\nundervolt=unsupported_no_validated_voltage_control"
+		"\noverclock=disabled\ngame_booster=Samsung_native_untouched"
+		"\ngpu_driver=Samsung_stock_unchanged"
+		"\ntouchscreen_tclm=%s\ninput_booster=%s"
+		"\naudio_abox=%s\nthermal=%s\ngpu_thermal=%s\nmali_kbase=%s"
+		"\nfilesystem_ext4=%s\nfilesystem_f2fs=%s"
+		"\nfilesystem_erofs=%s\nfilesystem_erofs_zip=%s\n",
+		IS_ENABLED(CONFIG_INPUT_TOUCHSCREEN_TCLMV2) ? "enabled" : "unavailable",
+		IS_ENABLED(CONFIG_SEC_INPUT_BOOSTER) ? "enabled" : "unavailable",
+		IS_ENABLED(CONFIG_SND_SOC_SAMSUNG_ABOX) ? "enabled" : "unavailable",
+		IS_ENABLED(CONFIG_THERMAL) ? "enabled" : "unavailable",
+		IS_ENABLED(CONFIG_GPU_THERMAL) ? "enabled" : "unavailable",
+		IS_ENABLED(CONFIG_MALI_MIDGARD) ? "enabled" : "unavailable",
+		IS_ENABLED(CONFIG_EXT4_FS) ? "enabled" : "unavailable",
+		IS_ENABLED(CONFIG_F2FS_FS) ? "enabled" : "unavailable",
+		IS_ENABLED(CONFIG_EROFS_FS) ? "enabled" : "unavailable",
+		IS_ENABLED(CONFIG_EROFS_FS_ZIP) ? "enabled" : "unavailable");
 }
 
 static struct kobj_attribute profile_attr = __ATTR_RW(profile);

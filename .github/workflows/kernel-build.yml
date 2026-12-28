@@ -5,17 +5,17 @@ on:
   workflow_dispatch:
     inputs:
       android_version:
-        description: Android source to build (all runs 15, 16 and 17 sequentially)
+        description: Android source to build (v1 target is Android 15)
         required: true
         type: choice
         options: ['15', '16', '17', 'all']
-        default: 'all'
+        default: '15'
       variant:
-        description: Kernel configuration
+        description: FPK v1 Stock (FPK enabled, no root)
         required: true
         type: choice
-        options: [stock, custom]
-        default: stock
+        options: [fpk-stock]
+        default: fpk-stock
 
 permissions:
   contents: read
@@ -35,7 +35,7 @@ jobs:
         shell: bash
         env:
           ANDROID_VERSION: ${{ inputs.android_version || '15' }}
-          VARIANT: ${{ inputs.variant || 'stock' }}
+          VARIANT: ${{ inputs.variant || 'fpk-stock' }}
         run: |
           set -euo pipefail
           case "$ANDROID_VERSION" in
@@ -46,8 +46,8 @@ jobs:
             *) echo "::error::Versión Android no válida"; exit 2 ;;
           esac
           case "$VARIANT" in
-            stock|custom) ;;
-            *) echo "::error::Perfil no válido"; exit 2 ;;
+            fpk-stock) ;;
+            *) echo "::error::La primera versión disponible es FPK v1 Stock"; exit 2 ;;
           esac
           python3 - "$VERSIONS" >> "$GITHUB_OUTPUT" <<'PY'
           import json, os, sys
@@ -132,7 +132,7 @@ jobs:
 
       - name: Build kernel
         env:
-          FPK: ${{ (inputs.variant || 'stock') == 'custom' && '1' || '0' }}
+          FPK: "1"
           KSU: "0"
         run: |
           set -euo pipefail
@@ -141,7 +141,7 @@ jobs:
       - name: Verify detected Android source and selected profile
         env:
           EXPECTED_ANDROID: ${{ matrix.android }}
-          EXPECTED_FPK: ${{ (inputs.variant || 'stock') == 'custom' && '1' || '0' }}
+          EXPECTED_FPK: "1"
           DETECTED_FILE: ${{ runner.temp }}/fpk-work/dist/source.txt
         run: |
           set -euo pipefail
@@ -157,9 +157,9 @@ jobs:
           mkdir -p "$RUNNER_TEMP/fpk-verification"
           python3 tools/create_verification_bundle.py \
             "$RUNNER_TEMP/fpk-work/dist" \
-            "$RUNNER_TEMP/fpk-verification/FPK-A35-VERIFY-Android-${{ matrix.android }}-${{ inputs.variant || 'stock' }}-run-${{ github.run_id }}.zip" \
+            "$RUNNER_TEMP/fpk-verification/FPK-A35-VERIFY-Android-${{ matrix.android }}-${{ inputs.variant || 'fpk-stock' }}-run-${{ github.run_id }}.zip" \
             --android "${{ matrix.android }}" \
-            --variant "${{ inputs.variant || 'stock' }}" \
+            --variant "${{ inputs.variant || 'fpk-stock' }}" \
             --commit "$GITHUB_SHA" \
             --run-id "$GITHUB_RUN_ID" \
             --run-attempt "$GITHUB_RUN_ATTEMPT"
@@ -168,7 +168,7 @@ jobs:
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: fpk-a35-verification-android-${{ matrix.android }}-${{ inputs.variant || 'stock' }}-${{ github.run_number }}
+          name: fpk-a35-verification-android-${{ matrix.android }}-${{ inputs.variant || 'fpk-stock' }}-${{ github.run_number }}
           path: |
             ${{ runner.temp }}/fpk-verification/*.zip
             ${{ runner.temp }}/fpk-verification/*.sha256
@@ -179,7 +179,7 @@ jobs:
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: fpk-a35-android-${{ matrix.android }}-${{ inputs.variant || 'stock' }}-${{ github.run_number }}
+          name: fpk-a35-android-${{ matrix.android }}-${{ inputs.variant || 'fpk-stock' }}-${{ github.run_number }}
           path: ${{ runner.temp }}/fpk-work/dist/
           include-hidden-files: true
           if-no-files-found: error
@@ -189,7 +189,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: fpk-a35-android-${{ matrix.android }}-${{ inputs.variant || 'stock' }}-failed-${{ github.run_number }}
+          name: fpk-a35-android-${{ matrix.android }}-${{ inputs.variant || 'fpk-stock' }}-failed-${{ github.run_number }}
           path: |
             ${{ runner.temp }}/fpk-work/dist/*.log
             ${{ runner.temp }}/fpk-work/dist/*.txt

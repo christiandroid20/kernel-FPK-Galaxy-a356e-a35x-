@@ -11,7 +11,7 @@ import zipfile
 from datetime import datetime, timezone
 
 REQUIRED = ("Image", ".config", "System.map", "Module.symvers",
-            "s5e8835.dtb", "source.txt", "SHA256SUMS")
+            "s5e8835.dtb", "source.txt", "native-stack.txt", "SHA256SUMS")
 
 def sha256(path: pathlib.Path) -> str:
     h = hashlib.sha256()
@@ -25,7 +25,7 @@ def main() -> int:
     parser.add_argument("dist", type=pathlib.Path)
     parser.add_argument("output", type=pathlib.Path)
     parser.add_argument("--android", choices=("15", "16", "17"), required=True)
-    parser.add_argument("--variant", choices=("stock", "custom"), required=True)
+    parser.add_argument("--variant", choices=("fpk-stock",), required=True)
     parser.add_argument("--commit", required=True)
     parser.add_argument("--run-id", required=True)
     parser.add_argument("--run-attempt", required=True)
@@ -60,15 +60,29 @@ def main() -> int:
         if "=" in line:
             key, value = line.split("=", 1)
             source[key] = value
-    expected_fpk = "1" if args.variant == "custom" else "0"
+    expected_fpk = "1"
     config = (dist / ".config").read_text(encoding="utf-8", errors="replace")
-    fpk_config_matches = ("CONFIG_FPK_CPU=y" in config) if args.variant == "custom" else ("CONFIG_FPK_CPU=y" not in config)
+    fpk_config_matches = "CONFIG_FPK_CPU=y" in config
     ksu_config_disabled = "CONFIG_KSU=y" not in config
+    native_stack = {}
+    for line in (dist / "native-stack.txt").read_text(encoding="utf-8").splitlines():
+        if "=" in line:
+            key, value = line.split("=", 1)
+            native_stack[key] = value
     checks = {
         "android_source_matches": source.get("android") == args.android,
         "variant_matches": source.get("fpk") == expected_fpk,
         "fpk_config_matches": fpk_config_matches,
         "kernel_su_disabled": source.get("ksu") == "0" and ksu_config_disabled,
+        "filesystem_ext4_builtin": "CONFIG_EXT4_FS=y" in config,
+        "filesystem_f2fs_builtin": "CONFIG_F2FS_FS=y" in config,
+        "filesystem_erofs_builtin": "CONFIG_EROFS_FS=y" in config,
+        "mali_valhall_ddk_present": bool(native_stack.get("mali_ddk")),
+        "mali_kbase_present": native_stack.get("mali_kbase") in ("y", "m"),
+        "samsung_native_stack_recorded": all(key in native_stack for key in (
+            "INPUT_TOUCHSCREEN_TCLMV2", "SEC_INPUT_BOOSTER",
+            "SND_SOC_SAMSUNG_ABOX", "THERMAL", "GPU_THERMAL",
+            "game_booster", "gpu_driver")),
         "arm64_image_header": True,
         "sha256_manifest_valid": True,
         "modules_present": len(modules) > 0,
@@ -89,7 +103,7 @@ def main() -> int:
         "device": "Samsung Galaxy A35 5G (SM-A356E)",
         "android_source": args.android,
         "variant": args.variant,
-        "fpk_enabled": args.variant == "custom",
+        "fpk_enabled": True,
         "kernel_su_enabled": False,
         "firmware_target_note": "Build-source family only; exact installed PDA/build and boot-chain compatibility are not asserted.",
         "git_commit": args.commit,

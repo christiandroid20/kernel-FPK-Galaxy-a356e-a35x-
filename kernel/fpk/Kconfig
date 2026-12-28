@@ -1,7 +1,10 @@
 config FPK_CPU
-	bool "FPK: perfiles de CPU"
+	bool "FPK: perfiles de CPU ChristyKernel"
 	depends on CPU_FREQ && SYSFS
 	default n
 	help
-	  Perfiles de CPU mediante freq_qos, solo con frecuencias de la tabla
-	  del equipo. Arranca en "balanced", que no cambia el comportamiento.
+	  Seis perfiles FPK para Samsung Galaxy A35. Solo utiliza OPP existentes
+	  en cada política cpufreq y conserva límites Samsung y térmicos.
+	  Balanced e Interactive delegan en el comportamiento nativo Samsung;
+	  Gaming conserva Samsung Game Booster; Undervolt no se habilita hasta
+	  disponer de una interfaz de voltaje segura y validada.
