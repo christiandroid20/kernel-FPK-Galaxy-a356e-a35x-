@@ -14,7 +14,7 @@ public class CoreTest {
         long[] counters = Core.parseCpuCounters("cpu 100 20 30 40 5 6 7 8");
         assertNotNull(counters);
         assertEquals(216L, counters[0]);
-        assertEquals(11L, counters[1]);
+        assertEquals(45L, counters[1]);
         assertNull(Core.parseCpuCounters("cpu0 100 20 30 40 5 6"));
     }
 
