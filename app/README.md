@@ -32,4 +32,4 @@ Run `gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug` from the repo
 ## Release identity
 
 - Version name: `0.6.5-dev` (version code 13).
-- The existing Classic Plum, Girly and One UI assets and screen structure are retained; this update wires the profile controls to the kernel ABI without redesigning the interface.
+- The existing Classic Plum, Girly and One UI assets and screen structure are retained; this update wires the profile controls to the kernel ABI without redesigning the interface. CI compiles and runs the ABI/root allowlist smoke tests and checks that privileged process execution stays isolated in `RootAccess.java`.
