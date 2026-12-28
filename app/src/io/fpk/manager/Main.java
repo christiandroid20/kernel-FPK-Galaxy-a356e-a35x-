@@ -65,7 +65,7 @@ public class Main extends Activity {
         brand.addView(label("FPK  /  SYSTEM TOOL",10,true,theme.accent()));
         brand.addView(label("Kernel Manager",21,true,theme.primary()));
         header.addView(brand,new LinearLayout.LayoutParams(0,-2,1));
-        TextView version=label("BETA 0.4",10,true,theme.secondary());
+        TextView version=label("BETA 0.5",10,true,theme.secondary());
         header.addView(version);
         root.addView(header);
 
