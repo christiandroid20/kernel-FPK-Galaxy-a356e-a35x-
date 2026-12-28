@@ -172,6 +172,27 @@ static int fpk_set_values(struct fpk_policy *p, s32 min_value, s32 max_value)
 	return 0;
 }
 
+/* Best-effort rollback: restore both requests even if one update fails. */
+static int fpk_restore_values(struct fpk_policy *p, s32 min_value,
+			      s32 max_value)
+{
+	int min_ret, max_ret;
+
+	min_ret = freq_qos_update_request(&p->min_req, min_value);
+	if (min_ret >= 0)
+		p->min_value = min_value;
+
+	max_ret = freq_qos_update_request(&p->max_req, max_value);
+	if (max_ret >= 0)
+		p->max_value = max_value;
+
+	if (min_ret < 0)
+		return min_ret;
+	if (max_ret < 0)
+		return max_ret;
+	return 0;
+}
+
 /* Caller holds fpk_lock. All policies change together or are rolled back. */
 static int fpk_apply_profile(unsigned int profile_index)
 {
@@ -221,7 +242,7 @@ rollback:
 	if (i < count &&
 	    (changes[i].entry->min_value != changes[i].old_min ||
 	     changes[i].entry->max_value != changes[i].old_max)) {
-		int rollback_ret = fpk_set_values(changes[i].entry,
+		int rollback_ret = fpk_restore_values(changes[i].entry,
 						  changes[i].old_min,
 						  changes[i].old_max);
 		if (rollback_ret)
@@ -232,7 +253,7 @@ rollback:
 		int rollback_ret;
 
 		i--;
-		rollback_ret = fpk_set_values(changes[i].entry,
+		rollback_ret = fpk_restore_values(changes[i].entry,
 					      changes[i].old_min,
 					      changes[i].old_max);
 		if (rollback_ret)
