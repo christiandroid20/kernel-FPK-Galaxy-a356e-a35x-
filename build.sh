@@ -63,11 +63,11 @@ fetch() {
 
 # Clang r450784d indicado por README_Kernel.txt de Samsung Android 15/16/17.
 CLANG_REF=${CLANG_REF:-4bb6424cb1615af408ae80871131f4da8c4ddadf}
-KBUILD_REF=${KBUILD_REF:-master-kernel-build-2022}
-BTOOLS_REF=${BTOOLS_REF:-master-kernel-build-2022}
-KBTOOLS_REF=${KBTOOLS_REF:-master-kernel-build-2022}
+KBUILD_REF=${KBUILD_REF:-6be7c7a5fe1b68d5d0cf4b5942290a1be14d34f6}
+BTOOLS_REF=${BTOOLS_REF:-f6813860e16b2fa1461a15e7b8a3127dfdee021a}
+KBTOOLS_REF=${KBTOOLS_REF:-083e34d8c2c4239be4967172427268c267585951}
 # El enlace build-tools/sysroot del repositorio kernel/build apunta a este prebuilt.
-SYSROOT_REF=${SYSROOT_REF:-master-kernel-build-2022}
+SYSROOT_REF=${SYSROOT_REF:-007101a451907c5369db5002ddf7b14dcefb7864}
 G=https://android.googlesource.com
 CL=$T/clang/host/linux-x86/clang-r450784d
 mkdir -p "$CL"
