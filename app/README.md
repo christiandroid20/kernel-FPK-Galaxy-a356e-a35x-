@@ -1,13 +1,30 @@
-# FPK Kernel Manager 0.5.0-dev
-Native Android Java application for Samsung Galaxy A35 (SM-A356E).
+# FPK Kernel Manager 0.6.4-dev — control integration
 
-- Full dark-plum / rose dashboard refresh.
-- Overview, CPU, GPU, Kernel Lab and local diagnostics pages.
-- Best-effort read-only telemetry; unavailable interfaces are shown honestly.
-- No root requirement, shell execution, sysfs writes, boot-time tuning or bootloader-state spoofing.
+Native Android Java manager for Samsung Galaxy A35 (SM-A356E).
 
-## Build this app (not the kernel)
-From repository root: `gradle --no-daemon :app:assembleDebug`.
-APK output: `app/build/outputs/apk/debug/`.
+- Retains the 0.6.4 design system: Classic Plum, Girly and One UI.
+- Live CPU, thermal, battery and available GPU telemetry.
+- Reads the FPK ABI from /sys/kernel/fpk/profile and /sys/kernel/fpk/capabilities.
+- Adds profile selection and a narrowly scoped root bridge for the FPK profile node.
+- Applies only implemented profiles and verifies the kernel readback.
+- Shows Undervolt as unavailable while the current kernel reports unsupported.
+- Keeps automatic boot-time tuning disabled.
 
-GitHub Actions workflow: **FPK Manager APK — APP ONLY**. It compiles only the Android application. Kernel compilation is handled separately by **FPK A35 Kernel — KERNEL ONLY**.
+## Privileges
+
+Sysfs writes require root authorization. The app uses su -c only for a fixed allowlist of profile names and the single FPK profile node. It does not accept arbitrary shell input. On FPK Stock without a root provider, detection and telemetry remain available but profile writes are rejected. A rooted setup must grant the app root permission. SELinux or sysfs permissions can still reject a write; success is reported only after reading back the requested profile.
+
+## Kernel profile semantics
+
+- Galaxy S Mode: highest existing CPU OPP.
+- Gaming Mode: highest existing CPU OPP; Samsung Game Booster retains GPU/game tuning.
+- Balanced Mode: native Samsung CPU policy.
+- Interactive Mode: native Samsung policy/input booster.
+- PowerSave Mode: second-highest valid CPU OPP when available.
+- Undervolt Mode: unsupported by the current kernel.
+
+Galaxy S/Gaming currently share the same CPU action, and Balanced/Interactive both retain native Samsung behavior. The UI describes this honestly rather than claiming six independently tuned modes.
+
+## Build
+
+Run gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug from the repository root. This builds the Android app only, not the kernel.

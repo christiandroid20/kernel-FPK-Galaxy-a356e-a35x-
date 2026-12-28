@@ -1,1 +1,5 @@
-<?xml version="1.0" encoding="utf-8"?><resources><string name="app_name">FPK Kernel Manager</string><string name="app_description">Read-only system dashboard for Galaxy A35</string></resources>
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">FPK Kernel Manager</string>
+    <string name="app_description">FPK telemetry and profile control for Galaxy A35</string>
+</resources>
