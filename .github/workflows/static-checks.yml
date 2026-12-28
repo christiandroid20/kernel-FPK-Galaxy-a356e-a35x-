@@ -22,17 +22,19 @@ jobs:
         run: |
           set -euo pipefail
           python3 -m py_compile check_modules.py
-          ruby -e 'require "yaml"; YAML.load_file(".github/workflows/kernel-build.yml"); YAML.load_file(".github/workflows/manager-apk.yml"); YAML.load_file(".github/workflows/static-checks.yml")'
-      - name: Compile and run rootless Java core tests
+          ruby -e 'require "yaml"; YAML.load_file(".github/workflows/kernel-build.yml"); YAML.load_file(".github/workflows/manager-apk.yml"); YAML.load_file(".github/workflows/static-checks.yml"); YAML.load_file(".github/workflows/core-tests.yml")'
+      - name: Compile and run FPK ABI and allowlist tests
         run: |
           set -euo pipefail
           mkdir -p /tmp/fpk-java-test
-          javac --release 8 -d /tmp/fpk-java-test app/src/io/fpk/manager/Core.java app/test/CoreTest.java
+          javac --release 8 -d /tmp/fpk-java-test app/src/io/fpk/manager/Core.java app/src/io/fpk/manager/RootAccess.java app/test/CoreTest.java
           java -cp /tmp/fpk-java-test CoreTest
-          if grep -R -nE 'new ProcessBuilder|Runtime\.getRuntime|su -c' app/src/io/fpk/manager; then
-            echo "Manager core must not launch privileged shell commands." >&2
+          if grep -R -nE 'new ProcessBuilder|Runtime\.getRuntime|su -c' app/src/io/fpk/manager --exclude=RootAccess.java; then
+            echo "Privileged process execution is restricted to RootAccess.java." >&2
             exit 1
           fi
+          grep -q 'PROFILE_NODE="/sys/kernel/fpk/profile"' app/src/io/fpk/manager/Core.java
+          grep -q 'ALLOWED=' app/src/io/fpk/manager/RootAccess.java
       - name: Ensure no signing material is tracked
         run: |
           if git ls-files | grep -E '(^|/)([^/]+\.(jks|keystore|pem|key)|secrets/)' ; then
