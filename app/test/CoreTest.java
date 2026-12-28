@@ -15,6 +15,8 @@ public final class CoreTest {
         check(Core.supportsProfile(caps,"Undervolt Mode"),"kernel advertises undervolt name");
         check(!Core.supportsProfile(caps,"Unknown"),"reject unknown profile");
         check(!Core.isUndervoltSupported(caps),"undervolt remains unsupported");
+        check(RootAccess.isRootIdentity("uid=0(root) gid=0(root)"),"recognize root identity");
+        check(!RootAccess.isRootIdentity("uid=2000(shell) gid=2000(shell)"),"reject shell identity");
         check(RootAccess.isKnownProfile("Galaxy S Mode"),"allow known writable profile");
         check(RootAccess.isKnownProfile("PowerSave Mode"),"allow powersave profile");
         check(!RootAccess.isKnownProfile("Undervolt Mode"),"never write unsupported undervolt");
