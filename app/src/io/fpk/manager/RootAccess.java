@@ -18,11 +18,11 @@ public final class RootAccess {
         Result(boolean ok,String out){success=ok;output=out==null?"":out.trim();}
     }
     public static boolean isKnownProfile(String p){return ALLOWED.contains(p);}
-    public static Result checkRoot(){return run("id",12);}
+    public static Result checkRoot(){return run("id",30);}
     public static Result applyProfile(String profile){
         if(!isKnownProfile(profile))return new Result(false,"Perfil no permitido o no implementado.");
         String cmd="printf '%s\\n' '"+profile+"' > "+NODE+" && cat "+NODE;
-        Result r=run(cmd,15);
+        Result r=run(cmd,45);
         if(!r.success)return r;
         return profile.equals(r.output)?new Result(true,r.output):
             new Result(false,"El kernel no confirmó el perfil. Respuesta: "+r.output);
