@@ -39,5 +39,5 @@
       "fpk_classic_plum_settings.webp"
     ]
   },
-  "notes": "Cropped glossy icon tiles from the approved reference sheet. Each icon is 192x192 WebP with alpha outside the circular tile. Assets are not yet wired into Main.java."
+  "notes": "27 WebP icon tiles are stored in drawable-nodpi. Three shared vector drawables for theme, appearance and fullscreen are stored in drawable and tinted with the active theme. Main.java and ThemeStyle.java resolve and display the assets."
 }

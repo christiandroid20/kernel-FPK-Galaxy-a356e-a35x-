@@ -68,7 +68,8 @@ final class ThemeStyle {
         if(key.contains("THERM"))return "◉"; if(key.contains("BAT"))return "▰";
         if(key.contains("DEVICE")||key.contains("KERNEL"))return "▣"; if(key.contains("LOG"))return "⌁"; return "◆";
     }
-    String tab(String key) { return icon(key)+"  "+key; }
+    String drawableName(String key) { if(key.equals("theme")||key.equals("appearance")||key.equals("fullscreen"))return "fpk_"+key; String family=oneui()?"oneui":girly()?"girly":"classic_plum"; return "fpk_"+family+"_"+key.toLowerCase(java.util.Locale.ROOT); }
+    String tab(String key) { return key; }
     int dp(int n) { return (int)(n*density+0.5f); }
     GradientDrawable rounded(int fill,int outline,int radius) {
         GradientDrawable g=new GradientDrawable(); g.setColor(fill); g.setCornerRadius(dp(radius)); g.setStroke(dp(1),outline); return g;
