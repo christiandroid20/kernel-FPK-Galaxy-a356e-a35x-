@@ -333,7 +333,11 @@ static int fpk_notify(struct notifier_block *nb, unsigned long event,
 		fpk_remove(policy);
 	}
 
-	return ret ? NOTIFY_BAD : NOTIFY_OK;
+	/*
+	 * FPK is optional and must never veto creation of a cpufreq policy
+	 * when its own allocation or QoS setup fails.
+	 */
+	return NOTIFY_OK;
 }
 
 static struct notifier_block fpk_nb = {
@@ -438,6 +442,8 @@ static int __init fpk_cpu_init(void)
 	return 0;
 
 remove_policies:
+	/* Stop callbacks before draining the list to prevent late additions. */
+	cpufreq_unregister_notifier(&fpk_nb, CPUFREQ_POLICY_NOTIFIER);
 	for (;;) {
 		struct fpk_policy *p;
 
@@ -454,6 +460,9 @@ remove_policies:
 		mutex_unlock(&fpk_lock);
 	}
 	sysfs_remove_group(fpk_kobj, &fpk_group);
+	kobject_put(fpk_kobj);
+	fpk_kobj = NULL;
+	return ret;
 put_kobject:
 	kobject_put(fpk_kobj);
 	fpk_kobj = NULL;
