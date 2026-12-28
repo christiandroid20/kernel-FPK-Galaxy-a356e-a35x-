@@ -40,11 +40,7 @@ public class Main extends Activity{
  void showStartupFailure(Throwable error){
   StringWriter writer=new StringWriter();
   error.printStackTrace(new PrintWriter(writer));
-  startupFailure="FPK Manager no pudo iniciar correctamente.
-
-"+error.getClass().getName()+": "+String.valueOf(error.getMessage())+"
-
-"+writer.toString();
+  startupFailure="FPK Manager no pudo iniciar correctamente.\n\n"+error.getClass().getName()+": "+String.valueOf(error.getMessage())+"\n\n"+writer.toString();
   try{
    LinearLayout root=new LinearLayout(this);root.setOrientation(1);root.setPadding(28,36,28,28);root.setBackgroundColor(Color.rgb(20,18,27));
    TextView title=new TextView(this);title.setText("FPK Manager · diagnóstico");title.setTextColor(Color.WHITE);title.setTextSize(22);title.setTypeface(Typeface.DEFAULT,Typeface.BOLD);root.addView(title);
@@ -88,12 +84,9 @@ public class Main extends Activity{
      if(temp!=null)temp.setText(s.temperature);
      if(batt!=null)batt.setText(batteryPct<0?"No disponible":batteryPct+" %");
      if(battBar!=null)battBar.setProgress(Math.max(0,batteryPct));
-     if(device!=null)device.setText(Build.MANUFACTURER+" "+Build.MODEL+"
-Android "+Build.VERSION.RELEASE+" · API "+Build.VERSION.SDK_INT);
+     if(device!=null)device.setText(Build.MANUFACTURER+" "+Build.MODEL+"\nAndroid "+Build.VERSION.RELEASE+" · API "+Build.VERSION.SDK_INT);
      if(kernel!=null)kernel.setText("Linux "+s.kernel);
-     if(fpk!=null)fpk.setText("FPK CPU: "+(s.fpkPresent?"interfaz detectada":"no detectada")+"
-Perfil: "+s.cpuProfile+"
-Capacidades: "+s.cpuCapabilities);
+     if(fpk!=null)fpk.setText("FPK CPU: "+(s.fpkPresent?"interfaz detectada":"no detectada")+"\nPerfil: "+s.cpuProfile+"\nCapacidades: "+s.cpuCapabilities);
      if(stamp!=null)stamp.setText("Actualizado "+new SimpleDateFormat("HH:mm:ss",Locale.getDefault()).format(new Date()));
      Actions.log(this,"Telemetry · CPU="+usage+" · GPU="+s.gpuPresent);
     }catch(Throwable e){android.util.Log.e("FPK-Manager","UI telemetry update failed",e);if(stamp!=null)stamp.setText("Error al actualizar telemetría");}
