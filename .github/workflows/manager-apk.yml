@@ -30,7 +30,7 @@ jobs:
       - name: Upload FPK Manager APK (debug)
         uses: actions/upload-artifact@v4
         with:
-          name: FPK-Manager-0.6.1-dev-debug
+          name: FPK-Manager-0.6.2-dev-debug
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
