@@ -18,7 +18,12 @@ public final class RootAccess {
         Result(boolean ok,String out){success=ok;output=out==null?"":out.trim();}
     }
     public static boolean isKnownProfile(String p){return ALLOWED.contains(p);}
-    public static Result checkRoot(){return run("id",30);}
+    public static boolean isRootIdentity(String identity){return identity!=null&&(identity.contains("uid=0(")||identity.contains("uid=0 "));}
+    public static Result checkRoot(){
+        Result r=run("id",30);
+        if(!r.success)return r;
+        return isRootIdentity(r.output)?r:new Result(false,"su no elevó privilegios (uid distinto de 0): "+r.output);
+    }
     public static Result applyProfile(String profile){
         if(!isKnownProfile(profile))return new Result(false,"Perfil no permitido o no implementado.");
         String cmd="printf '%s\\n' '"+profile+"' > "+NODE+" && cat "+NODE;
