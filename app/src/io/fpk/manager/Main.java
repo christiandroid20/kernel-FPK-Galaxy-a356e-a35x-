@@ -108,9 +108,9 @@ public class Main extends Activity {
     private void confirmApply(String p){new AlertDialog.Builder(this).setTitle("Aplicar "+p+"?").setMessage("Se solicitará root y se escribirá únicamente el perfil FPK. Después se leerá el nodo para verificarlo.").setNegativeButton("Cancelar",null).setPositiveButton("Aplicar",(a,b)->applyProfile(p)).show();}
     private void applyProfile(String p){
         if(!RootAccess.isKnownProfile(p)){toast("Perfil no implementado.");return;}setBusy(true);
-        new Thread(()->{RootAccess.Result result=RootAccess.applyProfile(p);Core.Snapshot after=null;try{after=Core.inspect();}catch(Exception ignored){}final Core.Snapshot s=after;
+        new Thread(()->{RootAccess.Result result=RootAccess.applyProfile(p,snapshot==null?null:snapshot.cpuCapabilities);Core.Snapshot after=null;try{after=Core.inspect();}catch(Exception ignored){}final Core.Snapshot s=after;
             runOnUiThread(()->{setBusy(false);if(s!=null){snapshot=s;renderSnapshot(s);}
-                if(result.success&&s!=null&&p.equals(s.cpuProfile)){Actions.log(this,"Perfil aplicado y verificado: "+p);toast("Kernel confirmó: "+p);}
+                if(result.success&&s!=null&&Core.kernelProfileName(s.cpuCapabilities,p)!=null&&Core.kernelProfileName(s.cpuCapabilities,p).equals(s.cpuProfile)){Actions.log(this,"Perfil aplicado y verificado: "+p);toast("Kernel confirmó: "+p);}
                 else{String detail=result.output.isEmpty()?"El kernel no confirmó el cambio.":result.output;Actions.log(this,"Fallo al aplicar "+p+": "+detail);new AlertDialog.Builder(this).setTitle("No se pudo aplicar").setMessage(detail+"\n\nSin root autorizado, Android no permite escribir en sysfs.").setPositiveButton("OK",null).show();}
                 showPage("PROFILES");});
         },"fpk-profile-write").start();
