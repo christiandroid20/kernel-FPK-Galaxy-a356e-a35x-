@@ -290,80 +290,55 @@ for fs in EXT4_FS F2FS_FS EROFS_FS; do
     exit 1
   }
 done
-grep -Eq '^CONFIG_MALI_DDK_VALHALL_[A-Za-z0-9_]+=y
-[[ -s "$B/Image" ]] || { echo "ERROR: falta Image" >&2; exit 1; }
-[[ "$(od -An -c -j56 -N4 "$B/Image" | tr -d ' ')" == "ARMd" ]] ||
-  { echo "ERROR: Image no es ARM64" >&2; exit 1; }
-cp "$B/Image" .config Module.symvers System.map include/generated/compile.h include/config/kernel.release "$D/"
-cp "$B/dts/exynos/s5e8835.dtb" "$D/"
-for f in "${DTBOS[@]}"; do cp "$B/dts/$f" "$D/dtbo/"; done
-while IFS= read -r -d '' module; do
-  cp --parents "$module" "$D/modules/"
-done < <(find . -path ./toolchain -prune -o -name '*.ko' -print0)
-[[ -n "$(ls -A "$D/modules")" ]] || { echo "ERROR: no hay módulos" >&2; exit 1; }
-
-printf 'android=%s\nsource_sha256=%s\nfpk=%s\nksu=%s\nksu_commit=%s\nbuilder=%s\nbuild_host=%s\nkbuild_build_timestamp=%s\nkernel_release=%s\n' \
-  "$AND" "$SRC_SHA" "$FPK" "$KSU" "$([[ "$KSU" == "1" ]] && echo "$KSU_COMMIT" || echo "-")" \
-  "Ana Christy Vela" "ChristyGaming18" "$KBUILD_BUILD_TIMESTAMP" "$ACTUAL_KERNEL_RELEASE" > "$D/source.txt"
-(cd "$D" && find . -type f ! -name SHA256SUMS -exec sha256sum {} + | sort -k2 > SHA256SUMS)
-echo "Build completada. Artefactos de compilación en: $D"
-echo "ATENCIÓN: los artefactos NO son instaladores flasheables."
- .config || {
+if ! grep -Eq '^CONFIG_MALI_DDK_VALHALL_[A-Za-z0-9_]+=y$' .config; then
   echo "ERROR: falta el DDK Mali Valhall Samsung." >&2
   exit 1
-}
-grep -Eq '^CONFIG_MALI_MIDGARD=(y|m)
-[[ -s "$B/Image" ]] || { echo "ERROR: falta Image" >&2; exit 1; }
-[[ "$(od -An -c -j56 -N4 "$B/Image" | tr -d ' ')" == "ARMd" ]] ||
-  { echo "ERROR: Image no es ARM64" >&2; exit 1; }
-cp "$B/Image" .config Module.symvers System.map include/generated/compile.h include/config/kernel.release "$D/"
-cp "$B/dts/exynos/s5e8835.dtb" "$D/"
-for f in "${DTBOS[@]}"; do cp "$B/dts/$f" "$D/dtbo/"; done
-while IFS= read -r -d '' module; do
-  cp --parents "$module" "$D/modules/"
-done < <(find . -path ./toolchain -prune -o -name '*.ko' -print0)
-[[ -n "$(ls -A "$D/modules")" ]] || { echo "ERROR: no hay módulos" >&2; exit 1; }
-
-printf 'android=%s\nsource_sha256=%s\nfpk=%s\nksu=%s\nksu_commit=%s\nbuilder=%s\nbuild_host=%s\nkbuild_build_timestamp=%s\nkernel_release=%s\n' \
-  "$AND" "$SRC_SHA" "$FPK" "$KSU" "$([[ "$KSU" == "1" ]] && echo "$KSU_COMMIT" || echo "-")" \
-  "Ana Christy Vela" "ChristyGaming18" "$KBUILD_BUILD_TIMESTAMP" "$ACTUAL_KERNEL_RELEASE" > "$D/source.txt"
-(cd "$D" && find . -type f ! -name SHA256SUMS -exec sha256sum {} + | sort -k2 > SHA256SUMS)
-echo "Build completada. Artefactos de compilación en: $D"
-echo "ATENCIÓN: los artefactos NO son instaladores flasheables."
- .config || {
-  echo "ERROR: falta el driver Mali kbase/Midgard Samsung." >&2
-  exit 1
-}
+fi
 
 config_state() {
   local symbol="$1"
-  if grep -qx "CONFIG_${symbol}=y" .config; then echo y
-  elif grep -qx "CONFIG_${symbol}=m" .config; then echo m
-  else echo n
+  if grep -qx "CONFIG_${symbol}=y" .config; then
+    echo y
+  elif grep -qx "CONFIG_${symbol}=m" .config; then
+    echo m
+  else
+    echo n
   fi
 }
-MALI_DDK_CONFIG="$(grep -E '^CONFIG_MALI_DDK_VALHALL_[A-Za-z0-9_]+=y
+
+MALI_DDK_CONFIG="$(grep -E '^CONFIG_MALI_DDK_VALHALL_[A-Za-z0-9_]+=y$' .config | cut -d= -f1 | paste -sd, -)"
+MALI_KBASE_STATE="$(config_state MALI_MIDGARD)"
+if [[ "$MALI_KBASE_STATE" != "y" && "$MALI_KBASE_STATE" != "m" ]]; then
+  echo "ERROR: falta el driver Mali kbase/Midgard Samsung." >&2
+  exit 1
+fi
+
+B=arch/arm64/boot
 [[ -s "$B/Image" ]] || { echo "ERROR: falta Image" >&2; exit 1; }
 [[ "$(od -An -c -j56 -N4 "$B/Image" | tr -d ' ')" == "ARMd" ]] ||
   { echo "ERROR: Image no es ARM64" >&2; exit 1; }
-cp "$B/Image" .config Module.symvers System.map include/generated/compile.h include/config/kernel.release "$D/"
-cp "$B/dts/exynos/s5e8835.dtb" "$D/"
-for f in "${DTBOS[@]}"; do cp "$B/dts/$f" "$D/dtbo/"; done
+[[ -s "$B/dts/exynos/s5e8835.dtb" ]] || {
+  echo "ERROR: falta el DTB principal s5e8835." >&2
+  exit 1
+}
+for f in "${DTBOS[@]}"; do
+  [[ -s "$B/dts/$f" ]] || { echo "ERROR: falta DTBO: $f" >&2; exit 1; }
+done
+
 while IFS= read -r -d '' module; do
   cp --parents "$module" "$D/modules/"
 done < <(find . -path ./toolchain -prune -o -name '*.ko' -print0)
 [[ -n "$(ls -A "$D/modules")" ]] || { echo "ERROR: no hay módulos" >&2; exit 1; }
 
-printf 'android=%s\nsource_sha256=%s\nfpk=%s\nksu=%s\nksu_commit=%s\nbuilder=%s\nbuild_host=%s\nkbuild_build_timestamp=%s\nkernel_release=%s\n' \
-  "$AND" "$SRC_SHA" "$FPK" "$KSU" "$([[ "$KSU" == "1" ]] && echo "$KSU_COMMIT" || echo "-")" \
-  "Ana Christy Vela" "ChristyGaming18" "$KBUILD_BUILD_TIMESTAMP" "$ACTUAL_KERNEL_RELEASE" > "$D/source.txt"
-(cd "$D" && find . -type f ! -name SHA256SUMS -exec sha256sum {} + | sort -k2 > SHA256SUMS)
-echo "Build completada. Artefactos de compilación en: $D"
-echo "ATENCIÓN: los artefactos NO son instaladores flasheables."
- .config | cut -d= -f1 | paste -sd, -)"
+cp "$B/Image" .config Module.symvers System.map include/generated/compile.h include/config/kernel.release "$D/"
+cp "$B/dts/exynos/s5e8835.dtb" "$D/"
+for f in "${DTBOS[@]}"; do
+  cp "$B/dts/$f" "$D/dtbo/"
+done
+
 {
   printf 'mali_ddk=%s\n' "$MALI_DDK_CONFIG"
-  printf 'mali_kbase=%s\n' "$(config_state MALI_MIDGARD)"
+  printf 'mali_kbase=%s\n' "$MALI_KBASE_STATE"
   for symbol in INPUT_TOUCHSCREEN_TCLMV2 SEC_INPUT_BOOSTER SND_SOC_SAMSUNG_ABOX SND_SOC_SAMSUNG_EXYNOS8835_AUDIO THERMAL CPU_FREQ_THERMAL DEVFREQ_THERMAL GPU_THERMAL EXYNOS_THERMAL_V2 EXYNOS_ACPM_THERMAL CPU_FREQ_GOV_SCHEDUTIL UCLAMP_TASK ENERGY_MODEL CPU_IDLE SCHED_EMS ZRAM ZSMALLOC; do
     printf '%s=%s\n' "$symbol" "$(config_state "$symbol")"
   done
@@ -375,21 +350,10 @@ echo "ATENCIÓN: los artefactos NO son instaladores flasheables."
   printf 'undervolt=unsupported\n'
 } > "$D/native-stack.txt"
 
-B=arch/arm64/boot
-[[ -s "$B/Image" ]] || { echo "ERROR: falta Image" >&2; exit 1; }
-[[ "$(od -An -c -j56 -N4 "$B/Image" | tr -d ' ')" == "ARMd" ]] ||
-  { echo "ERROR: Image no es ARM64" >&2; exit 1; }
-cp "$B/Image" .config Module.symvers System.map include/generated/compile.h include/config/kernel.release "$D/"
-cp "$B/dts/exynos/s5e8835.dtb" "$D/"
-for f in "${DTBOS[@]}"; do cp "$B/dts/$f" "$D/dtbo/"; done
-while IFS= read -r -d '' module; do
-  cp --parents "$module" "$D/modules/"
-done < <(find . -path ./toolchain -prune -o -name '*.ko' -print0)
-[[ -n "$(ls -A "$D/modules")" ]] || { echo "ERROR: no hay módulos" >&2; exit 1; }
-
 printf 'android=%s\nsource_sha256=%s\nfpk=%s\nksu=%s\nksu_commit=%s\nbuilder=%s\nbuild_host=%s\nkbuild_build_timestamp=%s\nkernel_release=%s\n' \
   "$AND" "$SRC_SHA" "$FPK" "$KSU" "$([[ "$KSU" == "1" ]] && echo "$KSU_COMMIT" || echo "-")" \
   "Ana Christy Vela" "ChristyGaming18" "$KBUILD_BUILD_TIMESTAMP" "$ACTUAL_KERNEL_RELEASE" > "$D/source.txt"
+
 (cd "$D" && find . -type f ! -name SHA256SUMS -exec sha256sum {} + | sort -k2 > SHA256SUMS)
 echo "Build completada. Artefactos de compilación en: $D"
 echo "ATENCIÓN: los artefactos NO son instaladores flasheables."
