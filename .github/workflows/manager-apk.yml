@@ -29,7 +29,7 @@ jobs:
           mkdir -p /tmp/fpk-java-test
           javac --release 8 -d /tmp/fpk-java-test app/src/io/fpk/manager/Core.java app/src/io/fpk/manager/RootAccess.java app/test/CoreTest.java
           java -cp /tmp/fpk-java-test io.fpk.manager.CoreTest
-          if grep -R -nE 'new ProcessBuilder|Runtime\\.getRuntime|su -c' app/src/io/fpk/manager --exclude=RootAccess.java; then
+          if grep -R -nE 'new ProcessBuilder|Runtime\.getRuntime|su -c' app/src/io/fpk/manager --exclude=RootAccess.java; then
             echo "Privileged process execution is restricted to RootAccess.java." >&2
             exit 1
           fi
