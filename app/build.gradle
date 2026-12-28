@@ -2,7 +2,7 @@ plugins { id 'com.android.application' }
 android {
  namespace 'io.fpk.manager'
  compileSdk 35
- defaultConfig { applicationId 'io.fpk.manager'; minSdk 26; targetSdk 35; versionCode 12; versionName '0.6.4-dev' }
+ defaultConfig { applicationId 'io.fpk.manager'; minSdk 26; targetSdk 35; versionCode 13; versionName '0.6.5-dev' }
  compileOptions { sourceCompatibility JavaVersion.VERSION_1_8; targetCompatibility JavaVersion.VERSION_1_8 }
  sourceSets { main { java.srcDirs=['src']; manifest.srcFile 'AndroidManifest.xml'; res.srcDirs=['res'] }; test { java.srcDirs=['test'] } }
  buildTypes { debug { applicationIdSuffix '.debug'; versionNameSuffix '-debug' }; release { minifyEnabled false } }
