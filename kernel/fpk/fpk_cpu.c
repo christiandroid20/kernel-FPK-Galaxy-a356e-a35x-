@@ -440,6 +440,11 @@ static int __init fpk_cpu_init(void)
 	if (ret)
 		goto put_kobject;
 
+	/*
+	 * Keep the online CPU set stable while taking the initial snapshot.
+	 * The notifier covers policy creation after this read-side section.
+	 */
+	cpus_read_lock();
 	for_each_online_cpu(cpu) {
 		struct cpufreq_policy *policy = cpufreq_cpu_get(cpu);
 
@@ -454,9 +459,12 @@ static int __init fpk_cpu_init(void)
 		if (ret) {
 			pr_err("fpk_cpu: initial policy scan failed on cpu%d: %d\n",
 			       cpu, ret);
-			goto remove_policies;
+			break;
 		}
 	}
+	cpus_read_unlock();
+	if (ret)
+		goto remove_policies;
 
 	pr_info("fpk_cpu: initialized; profile=%s\n",
 		profiles[READ_ONCE(active)].name);
