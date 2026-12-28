@@ -213,7 +213,69 @@ DTBOS=(
     ./scripts/config -e KSU
     make "${HOST_BUILD_ARGS[@]}" olddefconfig
   fi
+  EXPECTED_KERNEL_RELEASE="$(make "${HOST_BUILD_ARGS[@]}" "${PAHOLE_ARG[@]}" kernelrelease)"
   make "${HOST_BUILD_ARGS[@]}" "${PAHOLE_ARG[@]}" -j"$(nproc)"
+  ACTUAL_KERNEL_RELEASE="$(cat include/config/kernel.release)"
+  [[ "$ACTUAL_KERNEL_RELEASE" == "$EXPECTED_KERNEL_RELEASE" ]] || {
+    echo "ERROR: kernel.release cambió durante la compilación." >&2
+    echo "Esperado: $EXPECTED_KERNEL_RELEASE" >&2
+    echo "Actual:   $ACTUAL_KERNEL_RELEASE" >&2
+    exit 1
+  }
+  python3 - include/generated/compile.h "$KBUILD_BUILD_TIMESTAMP" <<'PY'
+import pathlib, re, sys
+path = pathlib.Path(sys.argv[1])
+if not path.is_file():
+    raise SystemExit("ERROR: falta include/generated/compile.h")
+text = path.read_text(encoding="utf-8")
+match = re.search(r'^#define UTS_VERSION "([^"]*)"
+  make "${HOST_BUILD_ARGS[@]}" "${PAHOLE_ARG[@]}" "${DTBOS[@]}"
+  set +x
+} 2>&1 | tee "$D/build.log"
+
+for s in UH RKP KDP_CRED CFI_CLANG LTO_CLANG_THIN SECURITY_SELINUX SECURITY_DEFEX PROCA FIVE; do
+  grep -q "^CONFIG_$s=y" .config || { echo "ERROR: falta CONFIG_$s" >&2; exit 1; }
+done
+if [[ "$KSU" == "1" ]]; then
+  grep -q '^CONFIG_KSU=y' .config || { echo "ERROR: KSU no quedó activo" >&2; exit 1; }
+else
+  ! grep -q '^CONFIG_KSU=' .config || { echo "ERROR: build stock/FPK contiene KSU" >&2; exit 1; }
+fi
+if [[ "$FPK" == "1" ]]; then
+  grep -q '^CONFIG_FPK_CPU=y' .config || { echo "ERROR: FPK_CPU no quedó activo" >&2; exit 1; }
+fi
+
+B=arch/arm64/boot
+[[ -s "$B/Image" ]] || { echo "ERROR: falta Image" >&2; exit 1; }
+[[ "$(od -An -c -j56 -N4 "$B/Image" | tr -d ' ')" == "ARMd" ]] ||
+  { echo "ERROR: Image no es ARM64" >&2; exit 1; }
+cp "$B/Image" .config Module.symvers System.map include/generated/compile.h include/config/kernel.release "$D/"
+cp "$B/dts/exynos/s5e8835.dtb" "$D/"
+for f in "${DTBOS[@]}"; do cp "$B/dts/$f" "$D/dtbo/"; done
+while IFS= read -r -d '' module; do
+  cp --parents "$module" "$D/modules/"
+done < <(find . -path ./toolchain -prune -o -name '*.ko' -print0)
+[[ -n "$(ls -A "$D/modules")" ]] || { echo "ERROR: no hay módulos" >&2; exit 1; }
+
+printf 'android=%s\nsource_sha256=%s\nfpk=%s\nksu=%s\nksu_commit=%s\nbuilder=%s\nbuild_host=%s\nkbuild_build_timestamp=%s\nkernel_release=%s\n' \
+  "$AND" "$SRC_SHA" "$FPK" "$KSU" "$([[ "$KSU" == "1" ]] && echo "$KSU_COMMIT" || echo "-")" \
+  "Ana Christy Vela" "ChristyGaming18" "$KBUILD_BUILD_TIMESTAMP" "$ACTUAL_KERNEL_RELEASE" > "$D/source.txt"
+(cd "$D" && find . -type f ! -name SHA256SUMS -exec sha256sum {} + | sort -k2 > SHA256SUMS)
+echo "Build completada. Artefactos de compilación en: $D"
+echo "ATENCIÓN: los artefactos NO son instaladores flasheables."
+, text, re.M)
+if not match:
+    raise SystemExit("ERROR: compile.h no contiene UTS_VERSION")
+value = match.group(1)
+if " ChristyKernel " not in value:
+    raise SystemExit("ERROR: UTS_VERSION no contiene la marca ChristyKernel.")
+if not value.endswith(sys.argv[2]):
+    raise SystemExit("ERROR: UTS_VERSION no termina con el timestamp dinámico de esta compilación.")
+if len(value.encode("ascii")) > 64:
+    raise SystemExit(f"ERROR: UTS_VERSION excede 64 bytes ({len(value)}).")
+print("UTS_VERSION verificado:", value)
+print("UTS_VERSION bytes:", len(value.encode("ascii")))
+PY
   make "${HOST_BUILD_ARGS[@]}" "${PAHOLE_ARG[@]}" "${DTBOS[@]}"
   set +x
 } 2>&1 | tee "$D/build.log"
