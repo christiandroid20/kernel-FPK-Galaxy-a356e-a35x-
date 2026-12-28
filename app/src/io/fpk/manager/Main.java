@@ -210,7 +210,13 @@ public class Main extends Activity {
     private void refresh(){
         if(updating || page==null)return; updating=true;
         new Thread(()->{
-            String unameRelease=null, unameVersion=null;\n            try {\n                StructUtsname uts=Os.uname();\n                unameRelease=uts.release;\n                unameVersion=uts.version;\n            } catch (Exception ignored) {}\n            Core.Snapshot s=Core.inspect(unameRelease,unameVersion);
+            String unameRelease=null, unameVersion=null;
+            try {
+                StructUtsname uts=Os.uname();
+                unameRelease=uts.release;
+                unameVersion=uts.version;
+            } catch (Exception ignored) {}
+            Core.Snapshot s=Core.inspect(unameRelease,unameVersion);
             Intent battery=registerReceiver(null,new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
             int level=battery==null?-1:battery.getIntExtra(BatteryManager.EXTRA_LEVEL,-1);
             int scale=battery==null?100:battery.getIntExtra(BatteryManager.EXTRA_SCALE,100);
