@@ -8,7 +8,7 @@ on:
         description: Android source to build (v1 target is Android 15)
         required: true
         type: choice
-        options: ['15', '16', '17', 'all']
+        options: ['15']
         default: '15'
       variant:
         description: FPK v1 Stock (FPK enabled, no root)
@@ -40,10 +40,7 @@ jobs:
           set -euo pipefail
           case "$ANDROID_VERSION" in
             15) VERSIONS='[15]' ;;
-            16) VERSIONS='[16]' ;;
-            17) VERSIONS='[17]' ;;
-            all) VERSIONS='[15,16,17]' ;;
-            *) echo "::error::Versión Android no válida"; exit 2 ;;
+            *) echo "::error::FPK v1 Stock está limitado a la fuente Android 15"; exit 2 ;;
           esac
           case "$VARIANT" in
             fpk-stock) ;;
