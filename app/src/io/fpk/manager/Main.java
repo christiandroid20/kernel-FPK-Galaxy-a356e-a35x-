@@ -16,7 +16,7 @@ public class Main extends Activity{
  void shell(){LinearLayout root=col();root.setBackgroundColor(t.background());LinearLayout head=new LinearLayout(this);head.setGravity(Gravity.CENTER_VERTICAL);head.setPadding(d(19),d(16),d(19),d(12));
  TextView logo=label(t.mark(),23,t.background(),true);logo.setGravity(Gravity.CENTER);logo.setBackground(t.rounded(t.accent(),t.accent(),t.oneui()?14:t.girly()?23:15));head.addView(logo,new LinearLayout.LayoutParams(d(46),d(46)));
  LinearLayout brand=col();brand.setPadding(d(12),0,0,0);brand.addView(label("F P K  /  A 3 5",10,t.accent(),true));brand.addView(label("Kernel Manager",20,t.text(),true));head.addView(brand,new LinearLayout.LayoutParams(0,-2,1));
- TextView ver=label("0.6 DEV",10,t.secondary(),true);ver.setPadding(d(10),d(7),d(10),d(7));ver.setBackground(t.rounded(t.surfaceAlt(),t.stroke(),20));head.addView(ver);root.addView(head);
+ TextView ver=label("0.6.1 DEV",10,t.secondary(),true);ver.setPadding(d(10),d(7),d(10),d(7));ver.setBackground(t.rounded(t.surfaceAlt(),t.stroke(),20));head.addView(ver);root.addView(head);
  nav=new LinearLayout(this);nav.setPadding(d(12),d(5),d(12),d(12));String[] tabs={"OVERVIEW","CPU","GPU","KERNEL","LOG"};for(String s:tabs){Button b=new Button(this);b.setText(t.tab(s));b.setTag(s);b.setTextSize(t.oneui()?10:9);b.setTypeface(t.heading());b.setAllCaps(false);b.setMinWidth(0);b.setPadding(d(7),0,d(7),0);b.setOnClickListener(v->page(s));LinearLayout.LayoutParams q=new LinearLayout.LayoutParams(0,d(40),1);q.setMargins(d(3),0,d(3),0);nav.addView(b,q);}root.addView(nav);
  ScrollView sc=new ScrollView(this);sc.setFillViewport(true);body=col();body.setPadding(d(18),d(8),d(18),d(25));sc.addView(body);root.addView(sc,new LinearLayout.LayoutParams(-1,0,1));
  TextView foot=label("CHRISTY VELA  ·  READ-ONLY TELEMETRY",9,t.secondary(),true);foot.setGravity(Gravity.CENTER);foot.setPadding(0,d(9),0,d(12));root.addView(foot);root.setOnApplyWindowInsetsListener((v,insets)->{int top,left,bottom,right;if(Build.VERSION.SDK_INT>=30){android.graphics.Insets bars=insets.getInsets(WindowInsets.Type.systemBars());top=bars.top;left=bars.left;bottom=bars.bottom;right=bars.right;}else{top=insets.getSystemWindowInsetTop();left=insets.getSystemWindowInsetLeft();bottom=insets.getSystemWindowInsetBottom();right=insets.getSystemWindowInsetRight();}v.setPadding(left,top,right,bottom);return insets;});setContentView(root);root.requestApplyInsets();styleNav();}
@@ -36,7 +36,7 @@ public class Main extends Activity{
  void showStartupFailure(Throwable error){
   StringWriter writer=new StringWriter();
   error.printStackTrace(new PrintWriter(writer));
-  startupFailure="FPK Manager no pudo iniciar correctamente.\\n\\n"+error.getClass().getName()+": "+String.valueOf(error.getMessage())+"\\n\\n"+writer.toString();
+  startupFailure="FPK Manager no pudo iniciar correctamente.\n\n"+error.getClass().getName()+": "+String.valueOf(error.getMessage())+"\n\n"+writer.toString();
   try{
    LinearLayout root=new LinearLayout(this);root.setOrientation(1);root.setPadding(28,36,28,28);root.setBackgroundColor(Color.rgb(20,18,27));
    TextView title=new TextView(this);title.setText("FPK Manager · diagnóstico");title.setTextColor(Color.WHITE);title.setTextSize(22);title.setTypeface(Typeface.DEFAULT,Typeface.BOLD);root.addView(title);
