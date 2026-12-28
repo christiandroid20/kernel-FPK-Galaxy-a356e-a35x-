@@ -4,7 +4,7 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.IntentFilter;
-import android.os.BatteryManager;
+import android.os.BatteryManager;\nimport android.system.Os;\nimport android.system.StructUtsname;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -208,7 +208,7 @@ public class Main extends Activity {
     private void refresh(){
         if(updating || page==null)return; updating=true;
         new Thread(()->{
-            Core.Snapshot s=Core.inspect();
+            String unameRelease=null, unameVersion=null;\n            try {\n                StructUtsname uts=Os.uname();\n                unameRelease=uts.release;\n                unameVersion=uts.version;\n            } catch (Exception ignored) {}\n            Core.Snapshot s=Core.inspect(unameRelease,unameVersion);
             Intent battery=registerReceiver(null,new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
             int level=battery==null?-1:battery.getIntExtra(BatteryManager.EXTRA_LEVEL,-1);
             int scale=battery==null?100:battery.getIntExtra(BatteryManager.EXTRA_SCALE,100);
