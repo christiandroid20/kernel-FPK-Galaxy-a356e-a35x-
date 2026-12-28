@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
-# FPK A35: base Samsung + FPK Stock sin root por defecto.
-# Uso: FPK=1 KSU=0 ./build.sh <Samsung_OpenSource.zip> <directorio_trabajo_vacio>
-# FPK=0 es únicamente una build Samsung de referencia; KSU permanece separado.
+# FPK A35: kernel Samsung stock + capa FPK opcional.
+# Uso: FPK=0|1 KSU=0|1 ./build.sh <Samsung_OpenSource.zip> <directorio_trabajo_vacio>
 set -euo pipefail
 
 if [[ $# -ne 2 ]]; then
@@ -210,7 +209,7 @@ DTBOS=(
   set -x
   make "${HOST_BUILD_ARGS[@]}" "${PAHOLE_ARG[@]}" s5e8835-a35xjvxx_defconfig
 
-  # Keep Android filesystem drivers available from the earliest mount.
+  # Keep Android filesystems available at the earliest mount stage.
   for fs in EXT4_FS F2FS_FS EROFS_FS; do
     ./scripts/config -e "$fs"
   done
@@ -222,13 +221,13 @@ DTBOS=(
   make "${HOST_BUILD_ARGS[@]}" "${PAHOLE_ARG[@]}" olddefconfig
   for fs in EXT4_FS F2FS_FS EROFS_FS; do
     grep -qx "CONFIG_${fs}=y" .config || {
-      echo "ERROR: CONFIG_${fs} debe quedar integrado (=y) para FPK A35." >&2
+      echo "ERROR: CONFIG_${fs} debe quedar integrado (=y)." >&2
       exit 1
     }
   done
   if [[ "$EROFS_ZIP_OPTION" == "1" ]]; then
     grep -qx 'CONFIG_EROFS_FS_ZIP=y' .config || {
-      echo "ERROR: EROFS_FS_ZIP está disponible pero no quedó habilitado." >&2
+      echo "ERROR: EROFS ZIP está disponible pero no quedó habilitado." >&2
       exit 1
     }
   fi
@@ -276,19 +275,22 @@ PY
 for s in UH RKP KDP_CRED CFI_CLANG LTO_CLANG_THIN SECURITY_SELINUX SECURITY_DEFEX PROCA FIVE; do
   grep -q "^CONFIG_$s=y" .config || { echo "ERROR: falta CONFIG_$s" >&2; exit 1; }
 done
+if [[ "$KSU" == "1" ]]; then
+  grep -q '^CONFIG_KSU=y' .config || { echo "ERROR: KSU no quedó activo" >&2; exit 1; }
+else
+  ! grep -q '^CONFIG_KSU=' .config || { echo "ERROR: build stock/FPK contiene KSU" >&2; exit 1; }
+fi
+if [[ "$FPK" == "1" ]]; then
+  grep -q '^CONFIG_FPK_CPU=y' .config || { echo "ERROR: FPK_CPU no quedó activo" >&2; exit 1; }
+fi
+
 for fs in EXT4_FS F2FS_FS EROFS_FS; do
-  grep -qx "CONFIG_${fs}=y" .config || { echo "ERROR: falta CONFIG_${fs}=y" >&2; exit 1; }
+  grep -qx "CONFIG_${fs}=y" .config || {
+    echo "ERROR: falta CONFIG_${fs}=y en el .config final." >&2
+    exit 1
+  }
 done
 grep -Eq '^CONFIG_MALI_DDK_VALHALL_[A-Za-z0-9_]+=y
-  grep -q '^CONFIG_KSU=y' .config || { echo "ERROR: KSU no quedó activo" >&2; exit 1; }
-else
-  ! grep -q '^CONFIG_KSU=' .config || { echo "ERROR: build stock/FPK contiene KSU" >&2; exit 1; }
-fi
-if [[ "$FPK" == "1" ]]; then
-  grep -q '^CONFIG_FPK_CPU=y' .config || { echo "ERROR: FPK_CPU no quedó activo" >&2; exit 1; }
-fi
-
-B=arch/arm64/boot
 [[ -s "$B/Image" ]] || { echo "ERROR: falta Image" >&2; exit 1; }
 [[ "$(od -An -c -j56 -N4 "$B/Image" | tr -d ' ')" == "ARMd" ]] ||
   { echo "ERROR: Image no es ARM64" >&2; exit 1; }
@@ -307,18 +309,10 @@ printf 'android=%s\nsource_sha256=%s\nfpk=%s\nksu=%s\nksu_commit=%s\nbuilder=%s\
 echo "Build completada. Artefactos de compilación en: $D"
 echo "ATENCIÓN: los artefactos NO son instaladores flasheables."
  .config || {
-  echo "ERROR: no se encontró un DDK Mali Valhall Samsung habilitado." >&2; exit 1;
+  echo "ERROR: falta el DDK Mali Valhall Samsung." >&2
+  exit 1
 }
 grep -Eq '^CONFIG_MALI_MIDGARD=(y|m)
-  grep -q '^CONFIG_KSU=y' .config || { echo "ERROR: KSU no quedó activo" >&2; exit 1; }
-else
-  ! grep -q '^CONFIG_KSU=' .config || { echo "ERROR: build stock/FPK contiene KSU" >&2; exit 1; }
-fi
-if [[ "$FPK" == "1" ]]; then
-  grep -q '^CONFIG_FPK_CPU=y' .config || { echo "ERROR: FPK_CPU no quedó activo" >&2; exit 1; }
-fi
-
-B=arch/arm64/boot
 [[ -s "$B/Image" ]] || { echo "ERROR: falta Image" >&2; exit 1; }
 [[ "$(od -An -c -j56 -N4 "$B/Image" | tr -d ' ')" == "ARMd" ]] ||
   { echo "ERROR: Image no es ARM64" >&2; exit 1; }
@@ -337,8 +331,10 @@ printf 'android=%s\nsource_sha256=%s\nfpk=%s\nksu=%s\nksu_commit=%s\nbuilder=%s\
 echo "Build completada. Artefactos de compilación en: $D"
 echo "ATENCIÓN: los artefactos NO son instaladores flasheables."
  .config || {
-  echo "ERROR: no se encontró el driver Mali kbase/Midgard Samsung." >&2; exit 1;
+  echo "ERROR: falta el driver Mali kbase/Midgard Samsung." >&2
+  exit 1
 }
+
 config_state() {
   local symbol="$1"
   if grep -qx "CONFIG_${symbol}=y" .config; then echo y
@@ -347,15 +343,6 @@ config_state() {
   fi
 }
 MALI_DDK_CONFIG="$(grep -E '^CONFIG_MALI_DDK_VALHALL_[A-Za-z0-9_]+=y
-  grep -q '^CONFIG_KSU=y' .config || { echo "ERROR: KSU no quedó activo" >&2; exit 1; }
-else
-  ! grep -q '^CONFIG_KSU=' .config || { echo "ERROR: build stock/FPK contiene KSU" >&2; exit 1; }
-fi
-if [[ "$FPK" == "1" ]]; then
-  grep -q '^CONFIG_FPK_CPU=y' .config || { echo "ERROR: FPK_CPU no quedó activo" >&2; exit 1; }
-fi
-
-B=arch/arm64/boot
 [[ -s "$B/Image" ]] || { echo "ERROR: falta Image" >&2; exit 1; }
 [[ "$(od -An -c -j56 -N4 "$B/Image" | tr -d ' ')" == "ARMd" ]] ||
   { echo "ERROR: Image no es ARM64" >&2; exit 1; }
@@ -377,7 +364,7 @@ echo "ATENCIÓN: los artefactos NO son instaladores flasheables."
 {
   printf 'mali_ddk=%s\n' "$MALI_DDK_CONFIG"
   printf 'mali_kbase=%s\n' "$(config_state MALI_MIDGARD)"
-  for symbol in INPUT_TOUCHSCREEN_TCLMV2 SEC_INPUT_BOOSTER SND_SOC_SAMSUNG_ABOX SND_SOC_SAMSUNG_EXYNOS8835_AUDIO THERMAL CPU_FREQ_THERMAL DEVFREQ_THERMAL GPU_THERMAL EXYNOS_THERMAL_V2 EXYNOS_ACPM_THERMAL; do
+  for symbol in INPUT_TOUCHSCREEN_TCLMV2 SEC_INPUT_BOOSTER SND_SOC_SAMSUNG_ABOX SND_SOC_SAMSUNG_EXYNOS8835_AUDIO THERMAL CPU_FREQ_THERMAL DEVFREQ_THERMAL GPU_THERMAL EXYNOS_THERMAL_V2 EXYNOS_ACPM_THERMAL CPU_FREQ_GOV_SCHEDUTIL UCLAMP_TASK ENERGY_MODEL CPU_IDLE SCHED_EMS ZRAM ZSMALLOC; do
     printf '%s=%s\n' "$symbol" "$(config_state "$symbol")"
   done
   for symbol in EXT4_FS F2FS_FS EROFS_FS EROFS_FS_ZIP; do
@@ -387,15 +374,6 @@ echo "ATENCIÓN: los artefactos NO son instaladores flasheables."
   printf 'gpu_driver=Samsung_stock_unchanged\n'
   printf 'undervolt=unsupported\n'
 } > "$D/native-stack.txt"
-
-if [[ "$KSU" == "1" ]]; then
-  grep -q '^CONFIG_KSU=y' .config || { echo "ERROR: KSU no quedó activo" >&2; exit 1; }
-else
-  ! grep -q '^CONFIG_KSU=' .config || { echo "ERROR: build stock/FPK contiene KSU" >&2; exit 1; }
-fi
-if [[ "$FPK" == "1" ]]; then
-  grep -q '^CONFIG_FPK_CPU=y' .config || { echo "ERROR: FPK_CPU no quedó activo" >&2; exit 1; }
-fi
 
 B=arch/arm64/boot
 [[ -s "$B/Image" ]] || { echo "ERROR: falta Image" >&2; exit 1; }
