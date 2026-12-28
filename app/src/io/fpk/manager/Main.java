@@ -18,8 +18,6 @@ import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
-import android.widget.Spinner;
-import android.widget.ArrayAdapter;
 import android.widget.TextView;
 import java.util.Locale;
 
@@ -174,17 +172,10 @@ public class Main extends Activity {
         section("Profiles  ♡","Perfiles locales y estado del kernel");
         LinearLayout c=card(); c.addView(label("PERFIL DETECTADO",10,true,theme.accent()));
         fpkValue=label("Interfaz FPK: buscando…",15,true,theme.primary()); c.addView(fpkValue); gap(8);
-        c.addView(label("PRESELECCIÓN VISUAL",10,true,theme.accent2()));
-        Spinner spinner=new Spinner(this);
-        String[] choices={"Stock / Default","Balanced","Performance"};
-        ArrayAdapter<String> adapter=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,choices);
-        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item); spinner.setAdapter(adapter);
-        c.addView(spinner);
-        Button save=navButton("Guardar preferencia local");
-        save.setOnClickListener(v->{getSharedPreferences("fpk",MODE_PRIVATE).edit().putString("profile_draft",spinner.getSelectedItem().toString()).apply();
-            new AlertDialog.Builder(this).setTitle("Preferencia guardada").setMessage("Se guardó como selección local. No se aplicó al kernel: la interfaz FPK de escritura aún no está validada.").setPositiveButton("OK",null).show();});
-        c.addView(save); gap(8);
-        c.addView(label("La selección no cambia el rendimiento del teléfono. El control de aplicación permanecerá deshabilitado hasta validar una interfaz de kernel segura y específica.",12,false,theme.secondary()));
+        c.addView(label("ESTADO EN VIVO",10,true,theme.accent2()));
+        c.addView(label("El perfil mostrado abajo se lee directamente de /sys/kernel/fpk/profile. Las capacidades se consultan en /sys/kernel/fpk/capabilities.",12,false,theme.secondary())); gap(8);
+        c.addView(label("SOLO LECTURA",11,true,theme.accent()));
+        c.addView(label("El Manager todavía no aplica perfiles. No se ofrecen selectores locales que puedan confundirse con cambios reales de rendimiento. El control se habilitará cuando exista un backend de privilegios seguro, validado y compatible con SELinux Enforcing.",12,false,theme.secondary()));
         addCard(c);
     }
     private void renderKernel(){
