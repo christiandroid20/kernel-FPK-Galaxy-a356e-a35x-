@@ -162,7 +162,36 @@ printf '#include <sys/types.h>\n#include <yaml.h>\nint main(void){return 0;}\n' 
 "$HOSTCC_BIN" --version | tee -a "$D/compiler.txt"
 HOST_BUILD_ARGS=("HOSTCC=$HOSTCC_BIN" "HOSTCXX=$HOSTCXX_BIN" "HOSTLD=$HOSTLD_BIN")
 export DTC_FLAGS="-@" PLATFORM_VERSION=13 ANDROID_MAJOR_VERSION=t LLVM=1 DEPMOD=depmod ARCH=arm64 TARGET_SOC=s5e8835
-export KBUILD_BUILD_TIMESTAMP="2025-06-05 00:00:00 UTC"
+# La marca temporal debe ser real y local; SOURCE_DATE_EPOCH no debe fijarla.
+unset SOURCE_DATE_EPOCH
+if ! TZ=America/Mexico_City date '+%a %b %e %T %Z %Y' >/dev/null 2>&1; then
+  echo "ERROR: el entorno no tiene la zona horaria America/Mexico_City" >&2
+  exit 1
+fi
+export KBUILD_BUILD_TIMESTAMP="$(LC_ALL=C TZ=America/Mexico_City date '+%a %b %e %T %Z %Y')"
+[[ -n "$KBUILD_BUILD_TIMESTAMP" ]] || { echo "ERROR: no se pudo generar KBUILD_BUILD_TIMESTAMP" >&2; exit 1; }
+echo "KBUILD_BUILD_TIMESTAMP=$KBUILD_BUILD_TIMESTAMP"
+
+# La fuente Samsung se descarga en tiempo de build; parcheamos solo el generador
+# estándar de UTS_VERSION. Si su estructura cambió, abortamos en vez de adivinar.
+python3 - "$W/src/scripts/mkcompile_h" <<'PY'
+import pathlib, sys
+p = pathlib.Path(sys.argv[1])
+if not p.is_file():
+    raise SystemExit("ERROR: no existe scripts/mkcompile_h en la fuente Samsung; revisar el flujo de build.")
+s = p.read_text(encoding="utf-8")
+needle = 'UTS_VERSION="$(echo $UTS_VERSION $CONFIG_FLAGS $TIMESTAMP | cut -b -$UTS_LEN)"'
+replacement = 'UTS_VERSION="$(echo $UTS_VERSION $CONFIG_FLAGS ChristyKernel $TIMESTAMP | cut -b -$UTS_LEN)"'
+if s.count(needle) != 1:
+    raise SystemExit("ERROR: scripts/mkcompile_h no coincide exactamente con la estructura auditada; no se modifica.")
+if "ChristyKernel" in s:
+    raise SystemExit("ERROR: ChristyKernel ya aparece en mkcompile_h; revisar posible doble inserción.")
+sample = "#1 SMP PREEMPT ChristyKernel Sun Dec 27 14:17:00 CST 2026"
+if len(sample) > 64:
+    raise SystemExit(f"ERROR: UTS_VERSION excedería 64 caracteres ({len(sample)}).")
+p.write_text(s.replace(needle, replacement), encoding="utf-8")
+print("mkcompile_h: ChristyKernel insertado una sola vez; UTS_LEN=64 conservado.")
+PY
 export KBUILD_BUILD_USER="Ana Christy Vela" KBUILD_BUILD_HOST="ChristyGaming18"
 
 PAHOLE_ARG=()
