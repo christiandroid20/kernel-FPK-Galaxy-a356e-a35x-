@@ -39,6 +39,37 @@ public final class Core {
         return value.isEmpty() ? "No disponible" : value;
     }
 
+    private static String readFirstLine(String path) {
+        File file = new File(path);
+        if (!file.isFile() || !file.canRead()) return "No disponible";
+        try (BufferedReader reader = new BufferedReader(new FileReader(file))) {
+            String line = reader.readLine();
+            return line == null || line.trim().isEmpty() ? "No disponible" : line.trim();
+        } catch (IOException | SecurityException e) {
+            return "No disponible";
+        }
+    }
+
+    /** Parse only the aggregate "cpu" row, never the following cpu0/cpu1 rows. */
+    static long[] parseCpuCounters(String line) {
+        if (line == null) return null;
+        String[] fields = line.trim().split("\\s+");
+        if (fields.length < 5 || !"cpu".equals(fields[0])) return null;
+        try {
+            long total = 0;
+            for (int i = 1; i < fields.length; i++) {
+                long value = Long.parseLong(fields[i]);
+                if (value < 0 || Long.MAX_VALUE - total < value) return null;
+                total += value;
+            }
+            long idle = Long.parseLong(fields[4]);
+            if (fields.length > 5) idle += Long.parseLong(fields[5]);
+            return new long[] { total, idle };
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
     private static String first(String... paths) {
         for (String path : paths) {
             String value=read(path);
@@ -48,22 +79,18 @@ public final class Core {
     }
 
     private static int cpuUsage() {
-        String stat=read("/proc/stat");
-        if ("No disponible".equals(stat)) return -1;
-        String[] p=stat.split("\\s+");
-        if (p.length < 5 || !"cpu".equals(p[0])) return -1;
-        try {
-            long idle=Long.parseLong(p[4]) + (p.length > 5 ? Long.parseLong(p[5]) : 0);
-            long total=0;
-            for (int i=1;i<p.length;i++) total+=Long.parseLong(p[i]);
-            int result=-1;
-            if (previousTotal >= 0 && total > previousTotal) {
-                long dt=total-previousTotal, di=idle-previousIdle;
-                result=(int)Math.max(0,Math.min(100,((dt-di)*100)/dt));
-            }
-            previousTotal=total; previousIdle=idle;
-            return result;
-        } catch (NumberFormatException e) { return -1; }
+        long[] counters = parseCpuCounters(readFirstLine("/proc/stat"));
+        if (counters == null) return -1;
+        long total = counters[0], idle = counters[1];
+        int result = -1;
+        if (previousTotal >= 0 && total > previousTotal && idle >= previousIdle) {
+            long dt = total - previousTotal;
+            long di = idle - previousIdle;
+            result = (int) Math.max(0, Math.min(100, ((dt - Math.min(dt, di)) * 100) / dt));
+        }
+        previousTotal = total;
+        previousIdle = idle;
+        return result;
     }
 
     private static int countCores() {
