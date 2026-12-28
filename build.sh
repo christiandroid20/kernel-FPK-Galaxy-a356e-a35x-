@@ -272,6 +272,11 @@ PY
   set +x
 } 2>&1 | tee "$D/build.log"
 
+# The build group is piped through tee, so its variables live in a subshell.
+# Re-read kernel.release in the parent shell before writing source.txt.
+ACTUAL_KERNEL_RELEASE="$(cat include/config/kernel.release)"
+[[ -n "$ACTUAL_KERNEL_RELEASE" ]] || { echo "ERROR: kernel.release vacío tras compilar." >&2; exit 1; }
+
 for s in UH RKP KDP_CRED CFI_CLANG LTO_CLANG_THIN SECURITY_SELINUX SECURITY_DEFEX PROCA FIVE; do
   grep -q "^CONFIG_$s=y" .config || { echo "ERROR: falta CONFIG_$s" >&2; exit 1; }
 done
