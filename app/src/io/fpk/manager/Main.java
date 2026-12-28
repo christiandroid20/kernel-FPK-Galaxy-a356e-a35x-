@@ -11,7 +11,9 @@ public class Main extends Activity{
  void cap(LinearLayout p,String s){p.addView(label(t.icon(s)+"   "+s,10,t.accent(),true));}
  ProgressBar meter(LinearLayout p){ProgressBar b=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);b.setMax(100);b.setProgressTintList(android.content.res.ColorStateList.valueOf(t.accent()));b.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(t.track()));LinearLayout.LayoutParams q=new LinearLayout.LayoutParams(-1,d(8));q.topMargin=d(10);p.addView(b,q);return b;}
  public void onCreate(Bundle b){super.onCreate(b);try{t=ThemeStyle.from(this);configureSystemBars();shell();page("OVERVIEW");ready=true;}catch(Throwable e){android.util.Log.e("FPK-Manager","Fatal activity startup failure",e);ready=false;h.removeCallbacks(tick);showStartupFailure(e);}}
- void configureSystemBars(){Window w=getWindow();w.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);w.setStatusBarColor(t.background());w.setNavigationBarColor(t.background());if(Build.VERSION.SDK_INT>=29){w.setStatusBarContrastEnforced(false);w.setNavigationBarContrastEnforced(false);}immersive=Actions.prefs(this).getBoolean("immersive",false);}\n void applyImmersive(){Window w=getWindow();View decor=w.getDecorView();if(Build.VERSION.SDK_INT>=30){WindowInsetsController ctl=decor.getWindowInsetsController();if(ctl!=null){ctl.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);if(immersive)ctl.hide(WindowInsets.Type.systemBars());else ctl.show(WindowInsets.Type.systemBars());}}else{int flags=immersive?(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY|View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_LAYOUT_STABLE):View.SYSTEM_UI_FLAG_LAYOUT_STABLE;decor.setSystemUiVisibility(flags);}if(rootView!=null)rootView.requestApplyInsets();}\n void setImmersive(boolean enabled){immersive=enabled;Actions.prefs(this).edit().putBoolean("immersive",enabled).apply();applyImmersive();if(body!=null&&selected.equals("OVERVIEW"))page("OVERVIEW");}
+ void configureSystemBars(){Window w=getWindow();w.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);w.setStatusBarColor(t.background());w.setNavigationBarColor(t.background());if(Build.VERSION.SDK_INT>=29){w.setStatusBarContrastEnforced(false);w.setNavigationBarContrastEnforced(false);}immersive=Actions.prefs(this).getBoolean("immersive",false);}
+ void applyImmersive(){Window w=getWindow();View decor=w.getDecorView();if(Build.VERSION.SDK_INT>=30){WindowInsetsController ctl=decor.getWindowInsetsController();if(ctl!=null){ctl.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);if(immersive)ctl.hide(WindowInsets.Type.systemBars());else ctl.show(WindowInsets.Type.systemBars());}}else{int flags=immersive?(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY|View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_LAYOUT_STABLE):View.SYSTEM_UI_FLAG_LAYOUT_STABLE;decor.setSystemUiVisibility(flags);}if(rootView!=null)rootView.requestApplyInsets();}
+ void setImmersive(boolean enabled){immersive=enabled;Actions.prefs(this).edit().putBoolean("immersive",enabled).apply();applyImmersive();if(body!=null&&selected.equals("OVERVIEW"))page("OVERVIEW");}
  protected void onResume(){super.onResume();h.removeCallbacks(tick);if(ready)h.post(tick);}protected void onPause(){h.removeCallbacks(tick);super.onPause();}
  void shell(){LinearLayout root=col();rootView=root;root.setBackgroundColor(t.background());LinearLayout head=new LinearLayout(this);head.setGravity(Gravity.CENTER_VERTICAL);head.setPadding(d(19),d(16),d(19),d(12));
  TextView logo=label(t.mark(),23,t.background(),true);logo.setGravity(Gravity.CENTER);logo.setBackground(t.rounded(t.accent(),t.accent(),t.oneui()?14:t.girly()?23:15));head.addView(logo,new LinearLayout.LayoutParams(d(46),d(46)));
@@ -38,7 +40,11 @@ public class Main extends Activity{
  void showStartupFailure(Throwable error){
   StringWriter writer=new StringWriter();
   error.printStackTrace(new PrintWriter(writer));
-  startupFailure="FPK Manager no pudo iniciar correctamente.\n\n"+error.getClass().getName()+": "+String.valueOf(error.getMessage())+"\n\n"+writer.toString();
+  startupFailure="FPK Manager no pudo iniciar correctamente.
+
+"+error.getClass().getName()+": "+String.valueOf(error.getMessage())+"
+
+"+writer.toString();
   try{
    LinearLayout root=new LinearLayout(this);root.setOrientation(1);root.setPadding(28,36,28,28);root.setBackgroundColor(Color.rgb(20,18,27));
    TextView title=new TextView(this);title.setText("FPK Manager · diagnóstico");title.setTextColor(Color.WHITE);title.setTextSize(22);title.setTypeface(Typeface.DEFAULT,Typeface.BOLD);root.addView(title);
@@ -82,9 +88,12 @@ public class Main extends Activity{
      if(temp!=null)temp.setText(s.temperature);
      if(batt!=null)batt.setText(batteryPct<0?"No disponible":batteryPct+" %");
      if(battBar!=null)battBar.setProgress(Math.max(0,batteryPct));
-     if(device!=null)device.setText(Build.MANUFACTURER+" "+Build.MODEL+"\nAndroid "+Build.VERSION.RELEASE+" · API "+Build.VERSION.SDK_INT);
+     if(device!=null)device.setText(Build.MANUFACTURER+" "+Build.MODEL+"
+Android "+Build.VERSION.RELEASE+" · API "+Build.VERSION.SDK_INT);
      if(kernel!=null)kernel.setText("Linux "+s.kernel);
-     if(fpk!=null)fpk.setText("FPK CPU: "+(s.fpkPresent?"interfaz detectada":"no detectada")+"\nPerfil: "+s.cpuProfile+"\nCapacidades: "+s.cpuCapabilities);
+     if(fpk!=null)fpk.setText("FPK CPU: "+(s.fpkPresent?"interfaz detectada":"no detectada")+"
+Perfil: "+s.cpuProfile+"
+Capacidades: "+s.cpuCapabilities);
      if(stamp!=null)stamp.setText("Actualizado "+new SimpleDateFormat("HH:mm:ss",Locale.getDefault()).format(new Date()));
      Actions.log(this,"Telemetry · CPU="+usage+" · GPU="+s.gpuPresent);
     }catch(Throwable e){android.util.Log.e("FPK-Manager","UI telemetry update failed",e);if(stamp!=null)stamp.setText("Error al actualizar telemetría");}
