@@ -23,12 +23,14 @@ jobs:
         with: { packages: platform-tools }
       - name: Install Android SDK 35
         run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
-      - name: Compile Android application only
+      - name: Run JVM unit tests
+        run: gradle --no-daemon :app:testDebugUnitTest
+      - name: Compile Android application
         run: gradle --no-daemon :app:clean :app:assembleDebug
       - name: Upload FPK Manager APK (debug)
         uses: actions/upload-artifact@v4
         with:
-          name: FPK-Manager-0.6.0-dev-debug
+          name: FPK-Manager-0.6.1-dev-debug
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
