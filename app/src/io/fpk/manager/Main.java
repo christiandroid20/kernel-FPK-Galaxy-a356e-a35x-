@@ -33,5 +33,47 @@ public class Main extends Activity{
  void gpuPage(){title("GRAPHICS","GPU monitor","Estado visible del driver Mali");LinearLayout c=card();cap(c,"GPU STATUS");gpu=label("Buscando interfaz…",21,t.text(),true);c.addView(gpu);gpuMeta=label("Frecuencia: —",12,t.secondary(),false);c.addView(gpuMeta);add(body,c);info("DISPONIBILIDAD","Depende de los nodos expuestos por el driver y los permisos del firmware. No se inventan métricas.");}
  void kernelPage(){title("SYSTEM INFORMATION","Kernel lab","Identidad e interfaces detectadas");LinearLayout c=card();cap(c,"DEVICE");device=label("—",15,t.text(),true);c.addView(device);kernel=label("Kernel: —",12,t.secondary(),false);c.addView(kernel);add(body,c);LinearLayout f=card();cap(f,"FPK INTERFACE");fpk=label("Comprobando /sys/kernel/fpk…",13,t.text(),true);f.addView(fpk);add(body,f);info("MODO ACTUAL","Diagnóstico de solo lectura. No se ejecutan comandos root, no se escriben nodos sysfs y no se modifica el arranque.");}
  void logPage(){title("DIAGNOSTICS","Local activity","Registro de lecturas recientes");LinearLayout c=card();c.addView(label(Actions.prefs(this).getString("log","Todavía no hay registros."),11,t.text(),false));add(body,c);Button clear=new Button(this);clear.setText("Limpiar registro local");clear.setAllCaps(false);clear.setOnClickListener(v->{Actions.prefs(this).edit().remove("log").apply();page("LOG");});add(body,clear);}
- void refresh(){if(busy||body==null)return;busy=true;new Thread(()->{Core.Snapshot s=Core.inspect();Intent b=registerReceiver(null,new IntentFilter(Intent.ACTION_BATTERY_CHANGED));int l=b==null?-1:b.getIntExtra(BatteryManager.EXTRA_LEVEL,-1),sc=b==null?100:b.getIntExtra(BatteryManager.EXTRA_SCALE,100);int pct=l<0||sc<=0?-1:l*100/sc;runOnUiThread(()->{busy=false;String u=s.cpuUsage<0?"No disponible":s.cpuUsage+" %";if(cpu!=null)cpu.setText(u);if(cpuBar!=null)cpuBar.setProgress(Math.max(0,s.cpuUsage));if(cpuMeta!=null)cpuMeta.setText(s.cpuCores+" núcleos · "+s.cpuFrequency);if(gpu!=null)gpu.setText(s.gpuPresent?"Interfaz detectada":"No disponible");if(gpuMeta!=null)gpuMeta.setText(s.gpuInfo);if(temp!=null)temp.setText(s.temperature);if(batt!=null)batt.setText(pct<0?"No disponible":pct+" %");if(battBar!=null)battBar.setProgress(Math.max(0,pct));if(device!=null)device.setText(Build.MANUFACTURER+" "+Build.MODEL+"\nAndroid "+Build.VERSION.RELEASE+" · API "+Build.VERSION.SDK_INT);if(kernel!=null)kernel.setText("Linux "+s.kernel);if(fpk!=null)fpk.setText("FPK CPU: "+(s.fpkPresent?"interfaz detectada":"no detectada")+"\nPerfil: "+s.cpuProfile+"\nCapacidades: "+s.cpuCapabilities);if(stamp!=null)stamp.setText("Actualizado "+new SimpleDateFormat("HH:mm:ss",Locale.getDefault()).format(new Date()));Actions.log(this,"Telemetry · CPU="+u+" · GPU="+s.gpuPresent);});},"fpk-readonly").start();}
+ void refresh(){
+  if(busy||body==null)return;
+  busy=true;
+  // Battery sticky broadcast is read on the UI thread; telemetry stays on a worker.
+  int pct=-1;
+  try{
+   Intent battery=registerReceiver(null,new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+   int level=battery==null?-1:battery.getIntExtra(BatteryManager.EXTRA_LEVEL,-1);
+   int scale=battery==null?100:battery.getIntExtra(BatteryManager.EXTRA_SCALE,100);
+   if(level>=0&&scale>0)pct=level*100/scale;
+  }catch(Throwable e){android.util.Log.e("FPK-Manager","Battery read failed",e);}
+  final int batteryPct=pct;
+  new Thread(()->{
+   Core.Snapshot snapshot=null;
+   Throwable failure=null;
+   try{snapshot=Core.inspect();}catch(Throwable e){failure=e;android.util.Log.e("FPK-Manager","Telemetry inspection failed",e);}
+   final Core.Snapshot s=snapshot;
+   final Throwable error=failure;
+   runOnUiThread(()->{
+    busy=false;
+    try{
+     if(error!=null||s==null){
+      if(stamp!=null)stamp.setText("Lectura no disponible · revisa el registro del sistema");
+      return;
+     }
+     String usage=s.cpuUsage<0?"No disponible":s.cpuUsage+" %";
+     if(cpu!=null)cpu.setText(usage);
+     if(cpuBar!=null)cpuBar.setProgress(Math.max(0,s.cpuUsage));
+     if(cpuMeta!=null)cpuMeta.setText(s.cpuCores+" núcleos · "+s.cpuFrequency);
+     if(gpu!=null)gpu.setText(s.gpuPresent?"Interfaz detectada":"No disponible");
+     if(gpuMeta!=null)gpuMeta.setText(s.gpuInfo);
+     if(temp!=null)temp.setText(s.temperature);
+     if(batt!=null)batt.setText(batteryPct<0?"No disponible":batteryPct+" %");
+     if(battBar!=null)battBar.setProgress(Math.max(0,batteryPct));
+     if(device!=null)device.setText(Build.MANUFACTURER+" "+Build.MODEL+"\nAndroid "+Build.VERSION.RELEASE+" · API "+Build.VERSION.SDK_INT);
+     if(kernel!=null)kernel.setText("Linux "+s.kernel);
+     if(fpk!=null)fpk.setText("FPK CPU: "+(s.fpkPresent?"interfaz detectada":"no detectada")+"\nPerfil: "+s.cpuProfile+"\nCapacidades: "+s.cpuCapabilities);
+     if(stamp!=null)stamp.setText("Actualizado "+new SimpleDateFormat("HH:mm:ss",Locale.getDefault()).format(new Date()));
+     Actions.log(this,"Telemetry · CPU="+usage+" · GPU="+s.gpuPresent);
+    }catch(Throwable e){android.util.Log.e("FPK-Manager","UI telemetry update failed",e);if(stamp!=null)stamp.setText("Error al actualizar telemetría");}
+   });
+  },"fpk-readonly").start();
+ }
 }
