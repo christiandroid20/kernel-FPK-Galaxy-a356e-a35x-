@@ -175,7 +175,7 @@ echo "KBUILD_BUILD_TIMESTAMP=$KBUILD_BUILD_TIMESTAMP"
 # La fuente Samsung se descarga en tiempo de build; parcheamos solo el generador
 # estándar de UTS_VERSION. Si su estructura cambió, abortamos en vez de adivinar.
 python3 - "$W/src/scripts/mkcompile_h" <<'PY'
-import pathlib, sys
+import pathlib, stat, sys
 p = pathlib.Path(sys.argv[1])
 if not p.is_file():
     raise SystemExit("ERROR: no existe scripts/mkcompile_h en la fuente Samsung; revisar el flujo de build.")
@@ -189,6 +189,9 @@ if "ChristyKernel" in s:
 sample = "#1 SMP PREEMPT ChristyKernel Sun Dec 27 14:17:00 CST 2026"
 if len(sample) > 64:
     raise SystemExit(f"ERROR: UTS_VERSION excedería 64 caracteres ({len(sample)}).")
+# El ZIP oficial puede marcar scripts como solo lectura; habilitar escritura
+# únicamente para el propietario antes de parchear y conservar los demás bits.
+p.chmod(p.stat().st_mode | stat.S_IWUSR)
 p.write_text(s.replace(needle, replacement), encoding="utf-8")
 print("mkcompile_h: ChristyKernel insertado una sola vez; UTS_LEN=64 conservado.")
 PY
