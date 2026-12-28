@@ -1,43 +1,34 @@
-name: FPK Manager APK
-
+name: "FPK Manager APK — APP ONLY"
 on:
   push:
-    branches:
-      - work/fpk-integration-audit
-    paths:
-      - "app/**"
-      - "build.gradle"
-      - "settings.gradle"
-      - "gradle.properties"
-      - ".github/workflows/manager-apk.yml"
+    branches: [work/fpk-integration-audit]
+    paths: ["app/**", "build.gradle", "settings.gradle", "gradle.properties", ".github/workflows/manager-apk.yml"]
   workflow_dispatch:
-
-permissions:
-  contents: read
-
+permissions: { contents: read }
+concurrency:
+  group: fpk-manager-app-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
-  apk:
+  app:
+    name: "ANDROID APP — assembleDebug"
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout app source
+        uses: actions/checkout@v4
       - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
+        with: { distribution: temurin, java-version: '17' }
       - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.9'
+        with: { gradle-version: '8.9' }
       - uses: android-actions/setup-android@v3
-        with:
-          packages: platform-tools
-      - name: Install Android SDK
+        with: { packages: platform-tools }
+      - name: Install Android SDK 35
         run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
-      - name: Assemble debug APK
-        run: gradle --no-daemon :app:assembleDebug
-      - name: Upload unsigned debug APK
+      - name: Compile Android application only
+        run: gradle --no-daemon :app:clean :app:assembleDebug
+      - name: Upload FPK Manager APK (debug)
         uses: actions/upload-artifact@v4
         with:
-          name: FPK-Manager-0.4.0-dev-debug
+          name: FPK-Manager-0.5.0-dev-debug
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14

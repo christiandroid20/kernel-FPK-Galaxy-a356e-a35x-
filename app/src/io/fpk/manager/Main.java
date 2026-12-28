@@ -1,243 +1,35 @@
 package io.fpk.manager;
-
-import android.app.Activity;
-import android.app.AlertDialog;
-import android.content.Intent;
-import android.content.IntentFilter;
-import android.os.BatteryManager;
-import android.os.Build;
-import android.os.Bundle;
-import android.os.Handler;
-import android.os.Looper;
-import android.view.Gravity;
-import android.view.View;
-import android.widget.Button;
-import android.widget.HorizontalScrollView;
-import android.widget.LinearLayout;
-import android.widget.ProgressBar;
-import android.widget.ScrollView;
-import android.widget.Spinner;
-import android.widget.ArrayAdapter;
-import android.widget.TextView;
-import java.util.Locale;
-
-/** FPK Manager: live read-only manager shell for Samsung Galaxy A35. */
-public class Main extends Activity {
-    private ThemeStyle theme;
-    private LinearLayout page, nav;
-    private TextView cpuValue, cpuFreq, gpuValue, gpuFreq, tempValue, batteryValue;
-    private TextView deviceValue, kernelValue, fpkValue, gpuStatus, updatedValue;
-    private ProgressBar cpuBar, batteryBar;
-    private String currentPage="HOME";
-    private final Handler handler=new Handler(Looper.getMainLooper());
-    private boolean updating=false;
-    private final Runnable ticker=new Runnable() {
-        @Override public void run() { refresh(); handler.postDelayed(this,2000); }
-    };
-
-    @Override public void onCreate(Bundle state) {
-        super.onCreate(state);
-        theme=ThemeStyle.from(this);
-        getWindow().setStatusBarColor(theme.background());
-        getWindow().setNavigationBarColor(theme.background());
-        buildShell();
-        showPage("HOME");
-    }
-    @Override protected void onResume() { super.onResume(); handler.removeCallbacks(ticker); handler.post(ticker); }
-    @Override protected void onPause() { handler.removeCallbacks(ticker); super.onPause(); }
-
-    private int dp(int v){ return theme.dp(v); }
-    private void buildShell() {
-        LinearLayout root=new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(theme.background());
-        LinearLayout header=new LinearLayout(this);
-        header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setPadding(dp(18),dp(14),dp(18),dp(12));
-        TextView logo=label("♡",25,true,theme.accent());
-        logo.setGravity(Gravity.CENTER);
-        logo.setBackground(theme.rounded(theme.surfaceAlt(),theme.stroke(),16));
-        header.addView(logo,new LinearLayout.LayoutParams(dp(48),dp(48)));
-        LinearLayout brand=new LinearLayout(this); brand.setOrientation(LinearLayout.VERTICAL);
-        brand.setPadding(dp(12),0,0,0);
-        brand.addView(label("FPK  /  SYSTEM TOOL",10,true,theme.accent()));
-        brand.addView(label("Kernel Manager",21,true,theme.primary()));
-        header.addView(brand,new LinearLayout.LayoutParams(0,-2,1));
-        TextView version=label("BETA 0.4",10,true,theme.secondary());
-        header.addView(version);
-        root.addView(header);
-
-        HorizontalScrollView hs=new HorizontalScrollView(this);
-        hs.setHorizontalScrollBarEnabled(false);
-        nav=new LinearLayout(this); nav.setPadding(dp(12),dp(3),dp(12),dp(12));
-        nav.setOrientation(LinearLayout.HORIZONTAL); hs.addView(nav);
-        String[] pages={"HOME","CPU","GPU","PROFILES","KERNEL","MONITOR"};
-        for(String p:pages){
-            Button b=navButton(p);
-            b.setOnClickListener(v->showPage(p));
-            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-2,dp(40));
-            lp.setMargins(dp(4),0,dp(4),0); nav.addView(b,lp);
-        }
-        root.addView(hs);
-        ScrollView scroll=new ScrollView(this); scroll.setFillViewport(true);
-        page=new LinearLayout(this); page.setOrientation(LinearLayout.VERTICAL);
-        page.setPadding(dp(18),dp(4),dp(18),dp(28));
-        scroll.addView(page); root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
-        TextView footer=label("✦  CHRISTY EDITION  ·  RETRO SYSTEMS  ✦",9,true,theme.secondary());
-        footer.setGravity(Gravity.CENTER); footer.setPadding(0,dp(8),0,dp(10));
-        root.addView(footer);
-        setContentView(root);
-    }
-
-    private Button navButton(String s){
-        Button b=new Button(this); b.setText(s); b.setAllCaps(false); b.setTextSize(10);
-        b.setTextColor(theme.primary()); b.setPadding(dp(10),0,dp(10),0);
-        b.setBackground(theme.rounded(theme.surface(),theme.stroke(),18)); return b;
-    }
-    private TextView label(String s,int size,boolean bold,int color){
-        TextView t=new TextView(this); t.setText(s); t.setTextSize(size); t.setTextColor(color);
-        if(bold)t.setTypeface(android.graphics.Typeface.DEFAULT,android.graphics.Typeface.BOLD);
-        t.setIncludeFontPadding(true); return t;
-    }
-    private LinearLayout card(){
-        LinearLayout c=new LinearLayout(this); c.setOrientation(LinearLayout.VERTICAL);
-        c.setPadding(dp(15),dp(14),dp(15),dp(14));
-        c.setBackground(theme.rounded(theme.surface(),theme.stroke(),18)); return c;
-    }
-    private void gap(int h){ View v=new View(this); page.addView(v,new LinearLayout.LayoutParams(1,dp(h))); }
-    private void section(String title,String sub){
-        page.addView(label(title,21,true,theme.primary()));
-        if(sub!=null) page.addView(label(sub,12,false,theme.secondary()));
-        gap(12);
-    }
-    private void addCard(LinearLayout c){ page.addView(c,new LinearLayout.LayoutParams(-1,-2)); gap(10); }
-    private ProgressBar meter(LinearLayout parent,String title){
-        parent.addView(label(title,12,true,theme.secondary()));
-        ProgressBar p=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
-        p.setMax(100); p.setProgressTintList(android.content.res.ColorStateList.valueOf(theme.accent()));
-        p.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(theme.badge()));
-        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,dp(9)); lp.topMargin=dp(8); lp.bottomMargin=dp(10);
-        parent.addView(p,lp); return p;
-    }
-    private void showPage(String name){
-        currentPage=name; page.removeAllViews();
-        if("HOME".equals(name)) renderHome();
-        else if("CPU".equals(name)) renderCpu();
-        else if("GPU".equals(name)) renderGpu();
-        else if("PROFILES".equals(name)) renderProfiles();
-        else if("KERNEL".equals(name)) renderKernel();
-        else renderMonitor();
-        refresh();
-    }
-    private void renderHome(){
-        page.addView(label("GOOD EVENING, CHRISTY  ♡",11,true,theme.accent()));
-        page.addView(label("System overview",25,true,theme.primary()));
-        page.addView(label("Live hardware telemetry · Galaxy A35",12,false,theme.secondary())); gap(16);
-        LinearLayout c=card();
-        c.addView(label("CPU LOAD",10,true,theme.accent()));
-        cpuValue=label("— %",32,true,theme.primary()); c.addView(cpuValue);
-        cpuBar=meter(c,"Uso total del procesador");
-        cpuFreq=label("Frecuencia: —",12,false,theme.secondary()); c.addView(cpuFreq);
-        addCard(c);
-        LinearLayout row=new LinearLayout(this); row.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout a=card(),b=card();
-        a.addView(label("GPU",10,true,theme.accent2())); gpuValue=label("—",23,true,theme.primary()); a.addView(gpuValue);
-        gpuFreq=label("Frecuencia —",11,false,theme.secondary()); a.addView(gpuFreq);
-        b.addView(label("TEMPERATURA",10,true,theme.accent())); tempValue=label("— °C",23,true,theme.primary()); b.addView(tempValue);
-        row.addView(a,new LinearLayout.LayoutParams(0,-2,1)); LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(0,-2,1); bp.leftMargin=dp(9); row.addView(b,bp); page.addView(row); gap(10);
-        LinearLayout bat=card(); bat.addView(label("BATTERY",10,true,theme.accent2()));
-        batteryValue=label("—",22,true,theme.primary()); bat.addView(batteryValue); batteryBar=meter(bat,"Nivel de batería"); addCard(bat);
-        LinearLayout device=card(); device.addView(label("DEVICE / KERNEL",10,true,theme.accent()));
-        deviceValue=label("Detectando…",14,true,theme.primary()); device.addView(deviceValue);
-        kernelValue=label("Kernel: —",12,false,theme.secondary()); device.addView(kernelValue); addCard(device);
-        updatedValue=label("Actualizando cada 2 segundos",10,false,theme.secondary()); updatedValue.setGravity(Gravity.CENTER); page.addView(updatedValue);
-    }
-    private void renderCpu(){
-        section("CPU  ♡","Procesador · lecturas del sistema en vivo");
-        LinearLayout c=card(); c.addView(label("USO TOTAL",10,true,theme.accent()));
-        cpuValue=label("— %",34,true,theme.primary()); c.addView(cpuValue); cpuBar=meter(c,"Carga agregada");
-        cpuFreq=label("Frecuencia media: —",13,false,theme.secondary()); c.addView(cpuFreq);
-        c.addView(label("Núcleos detectados: —",12,false,theme.secondary())); addCard(c);
-        LinearLayout info=card(); info.addView(label("LECTURA SEGURA",12,true,theme.accent2()));
-        info.addView(label("Los valores se leen de /proc y sysfs cuando Android permite acceso. No se cambia voltaje, frecuencia ni límites térmicos.",13,false,theme.primary())); addCard(info);
-    }
-    private void renderGpu(){
-        section("GPU  ✦","Estado del procesador gráfico");
-        LinearLayout c=card(); c.addView(label("GPU TELEMETRY",10,true,theme.accent2()));
-        gpuValue=label("Buscando interfaz…",22,true,theme.primary()); c.addView(gpuValue);
-        gpuFreq=label("Frecuencia: —",13,false,theme.secondary()); c.addView(gpuFreq); addCard(c);
-        LinearLayout info=card(); gpuStatus=label("La disponibilidad depende del driver Mali y los permisos de lectura del firmware.",13,false,theme.primary()); info.addView(gpuStatus); addCard(info);
-    }
-    private void renderProfiles(){
-        section("Profiles  ♡","Perfiles locales y estado del kernel");
-        LinearLayout c=card(); c.addView(label("PERFIL DETECTADO",10,true,theme.accent()));
-        fpkValue=label("Interfaz FPK: buscando…",15,true,theme.primary()); c.addView(fpkValue); gap(8);
-        c.addView(label("PRESELECCIÓN VISUAL",10,true,theme.accent2()));
-        Spinner spinner=new Spinner(this);
-        String[] choices={"Stock / Default","Balanced","Performance"};
-        ArrayAdapter<String> adapter=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,choices);
-        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item); spinner.setAdapter(adapter);
-        c.addView(spinner);
-        Button save=navButton("Guardar preferencia local");
-        save.setOnClickListener(v->{getSharedPreferences("fpk",MODE_PRIVATE).edit().putString("profile_draft",spinner.getSelectedItem().toString()).apply();
-            new AlertDialog.Builder(this).setTitle("Preferencia guardada").setMessage("Se guardó como selección local. No se aplicó al kernel: la interfaz FPK de escritura aún no está validada.").setPositiveButton("OK",null).show();});
-        c.addView(save); gap(8);
-        c.addView(label("La selección no cambia el rendimiento del teléfono. El control de aplicación permanecerá deshabilitado hasta validar una interfaz de kernel segura y específica.",12,false,theme.secondary()));
-        addCard(c);
-    }
-    private void renderKernel(){
-        section("Kernel lab","Información del sistema · diagnóstico");
-        LinearLayout c=card(); c.addView(label("DEVICE",10,true,theme.accent()));
-        deviceValue=label("—",15,true,theme.primary()); c.addView(deviceValue);
-        kernelValue=label("Kernel: —",13,false,theme.secondary()); c.addView(kernelValue); addCard(c);
-        LinearLayout k=card(); k.addView(label("FPK INTERFACES",10,true,theme.accent2()));
-        fpkValue=label("CPU: —",13,true,theme.primary()); k.addView(fpkValue);
-        gpuStatus=label("GPU: —",13,false,theme.secondary()); k.addView(gpuStatus); addCard(k);
-        Button log=navButton("Abrir registro local"); log.setOnClickListener(v->showLog()); page.addView(log);
-    }
-    private void renderMonitor(){
-        section("Monitor  ✦","Actualización automática cada 2 segundos");
-        LinearLayout c=card(); c.addView(label("CPU LOAD",10,true,theme.accent()));
-        cpuValue=label("— %",32,true,theme.primary()); c.addView(cpuValue); cpuBar=meter(c,"Uso de CPU"); addCard(c);
-        LinearLayout t=card(); t.addView(label("THERMAL",10,true,theme.accent2()));
-        tempValue=label("—",23,true,theme.primary()); t.addView(tempValue); addCard(t);
-        LinearLayout b=card(); b.addView(label("BATTERY",10,true,theme.accent()));
-        batteryValue=label("—",23,true,theme.primary()); b.addView(batteryValue); batteryBar=meter(b,"Nivel de batería"); addCard(b);
-        updatedValue=label("Esperando primera lectura…",11,false,theme.secondary()); page.addView(updatedValue);
-    }
-    private void refresh(){
-        if(updating || page==null)return; updating=true;
-        new Thread(()->{
-            Core.Snapshot s=Core.inspect();
-            Intent battery=registerReceiver(null,new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
-            int level=battery==null?-1:battery.getIntExtra(BatteryManager.EXTRA_LEVEL,-1);
-            int scale=battery==null?100:battery.getIntExtra(BatteryManager.EXTRA_SCALE,100);
-            int temp=battery==null?-1:battery.getIntExtra(BatteryManager.EXTRA_TEMPERATURE,-1);
-            int pct=level<0||scale<=0?-1:(level*100/scale);
-            runOnUiThread(()->{
-                updating=false;
-                String cpu=s.cpuUsage<0?"No disponible":s.cpuUsage+" %";
-                if(cpuValue!=null)cpuValue.setText(cpu);
-                if(cpuBar!=null)cpuBar.setProgress(Math.max(0,s.cpuUsage));
-                if(cpuFreq!=null)cpuFreq.setText("Frecuencia: "+s.cpuFrequency+"  ·  "+s.cpuCores+" núcleos");
-                if(gpuValue!=null)gpuValue.setText(s.gpuPresent?"Detectada":"No disponible");
-                if(gpuFreq!=null)gpuFreq.setText(s.gpuInfo);
-                if(tempValue!=null)tempValue.setText(s.temperature);
-                if(batteryValue!=null)batteryValue.setText(pct<0?"No disponible":pct+" %"+(temp<0?"":"  ·  "+String.format(Locale.US,"%.1f °C",temp/10f)));
-                if(batteryBar!=null)batteryBar.setProgress(Math.max(0,pct));
-                String dev=Build.MANUFACTURER+" "+Build.MODEL+"\nAndroid "+Build.VERSION.RELEASE+" · API "+Build.VERSION.SDK_INT;
-                if(deviceValue!=null)deviceValue.setText(dev);
-                if(kernelValue!=null)kernelValue.setText("Linux "+s.kernel);
-                if(fpkValue!=null)fpkValue.setText("FPK CPU: "+(s.fpkPresent?"interfaz detectada":"no detectada")+"\nPerfil: "+s.cpuProfile+"\nCapacidades: "+s.cpuCapabilities);
-                if(gpuStatus!=null)gpuStatus.setText("GPU: "+(s.gpuPresent?"interfaz de lectura detectada":"interfaz no disponible"));
-                if(updatedValue!=null)updatedValue.setText("Última lectura: "+new java.text.SimpleDateFormat("HH:mm:ss",Locale.getDefault()).format(new java.util.Date()));
-                Actions.log(Main.this,"Telemetry refresh · CPU="+cpu+" · GPU="+s.gpuPresent);
-            });
-        },"fpk-telemetry").start();
-    }
-    private void showLog(){
-        String value=Actions.prefs(this).getString("log","Todavía no hay registros.");
-        new AlertDialog.Builder(this).setTitle("FPK · Local log").setMessage(value)
-            .setPositiveButton("Cerrar",null).show();
-    }
+import android.app.*;import android.content.*;import android.os.*;import android.graphics.Typeface;import android.view.*;import android.widget.*;import java.util.*;import java.text.*;
+public class Main extends Activity{
+ ThemeStyle t;LinearLayout body,nav;TextView cpu,gpu,temp,batt,device,kernel,fpk,stamp,cpuMeta,gpuMeta;ProgressBar cpuBar,battBar;String selected="OVERVIEW";Handler h=new Handler(Looper.getMainLooper());boolean busy=false;
+ Runnable tick=new Runnable(){public void run(){refresh();h.postDelayed(this,2500);}};
+ int d(int x){return t.dp(x);} LinearLayout col(){LinearLayout x=new LinearLayout(this);x.setOrientation(1);return x;}
+ TextView label(String s,int z,int c,boolean b){TextView v=new TextView(this);v.setText(s);v.setTextSize(z);v.setTextColor(c);if(b)v.setTypeface(Typeface.DEFAULT,1);return v;}
+ LinearLayout card(){LinearLayout x=col();x.setPadding(d(16),d(15),d(16),d(15));x.setBackground(t.rounded(t.surface(),t.stroke(),20));return x;}
+ void gap(LinearLayout p,int n){View v=new View(this);p.addView(v,new LinearLayout.LayoutParams(1,d(n)));}
+ void add(LinearLayout p,View v){LinearLayout.LayoutParams q=new LinearLayout.LayoutParams(-1,-2);q.bottomMargin=d(11);p.addView(v,q);}
+ void cap(LinearLayout p,String s){p.addView(label(s,10,t.secondary(),true));}
+ ProgressBar meter(LinearLayout p){ProgressBar b=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);b.setMax(100);b.setProgressTintList(android.content.res.ColorStateList.valueOf(t.accent()));b.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(t.track()));LinearLayout.LayoutParams q=new LinearLayout.LayoutParams(-1,d(8));q.topMargin=d(10);p.addView(b,q);return b;}
+ public void onCreate(Bundle b){super.onCreate(b);t=ThemeStyle.from(this);getWindow().setStatusBarColor(t.background());getWindow().setNavigationBarColor(t.background());shell();page("OVERVIEW");}
+ protected void onResume(){super.onResume();h.removeCallbacks(tick);h.post(tick);}protected void onPause(){h.removeCallbacks(tick);super.onPause();}
+ void shell(){LinearLayout root=col();root.setBackgroundColor(t.background());LinearLayout head=new LinearLayout(this);head.setGravity(Gravity.CENTER_VERTICAL);head.setPadding(d(19),d(16),d(19),d(12));
+ TextView logo=label("F",23,t.background(),true);logo.setGravity(Gravity.CENTER);logo.setBackground(t.rounded(t.accent(),t.accent(),15));head.addView(logo,new LinearLayout.LayoutParams(d(46),d(46)));
+ LinearLayout brand=col();brand.setPadding(d(12),0,0,0);brand.addView(label("F P K  /  A 3 5",10,t.accent(),true));brand.addView(label("Kernel Manager",20,t.text(),true));head.addView(brand,new LinearLayout.LayoutParams(0,-2,1));
+ TextView ver=label("0.5 DEV",10,t.secondary(),true);ver.setPadding(d(10),d(7),d(10),d(7));ver.setBackground(t.rounded(t.surfaceAlt(),t.stroke(),20));head.addView(ver);root.addView(head);
+ nav=new LinearLayout(this);nav.setPadding(d(12),d(5),d(12),d(12));String[] tabs={"OVERVIEW","CPU","GPU","KERNEL","LOG"};for(String s:tabs){Button b=new Button(this);b.setText(s);b.setTextSize(9);b.setAllCaps(false);b.setMinWidth(0);b.setPadding(d(7),0,d(7),0);b.setOnClickListener(v->page(s));LinearLayout.LayoutParams q=new LinearLayout.LayoutParams(0,d(40),1);q.setMargins(d(3),0,d(3),0);nav.addView(b,q);}root.addView(nav);
+ ScrollView sc=new ScrollView(this);sc.setFillViewport(true);body=col();body.setPadding(d(18),d(8),d(18),d(25));sc.addView(body);root.addView(sc,new LinearLayout.LayoutParams(-1,0,1));
+ TextView foot=label("CHRISTY VELA  ·  READ-ONLY TELEMETRY",9,t.secondary(),true);foot.setGravity(Gravity.CENTER);foot.setPadding(0,d(9),0,d(12));root.addView(foot);setContentView(root);styleNav();}
+ void styleNav(){for(int i=0;i<nav.getChildCount();i++){Button b=(Button)nav.getChildAt(i);boolean a=b.getText().toString().equals(selected);b.setTextColor(a?t.background():t.text());b.setBackground(t.rounded(a?t.accent():t.surface(),t.stroke(),24));}}
+ void title(String eyebrow,String heading,String sub){body.addView(label(eyebrow,10,t.accent(),true));gap(body,5);body.addView(label(heading,27,t.text(),true));gap(body,4);body.addView(label(sub,12,t.secondary(),false));gap(body,17);}
+ void info(String a,String b){LinearLayout c=card();cap(c,a);gap(c,7);c.addView(label(b,13,t.secondary(),false));add(body,c);}
+ void page(String p){selected=p;body.removeAllViews();styleNav();switch(p){case"CPU":cpuPage();break;case"GPU":gpuPage();break;case"KERNEL":kernelPage();break;case"LOG":logPage();break;default:home();}refresh();}
+ void home(){title("DEVICE OVERVIEW / LIVE","Tu Galaxy A35","Telemetría de lectura · actualización automática");LinearLayout c=card();c.setBackground(t.rounded(t.hero(),t.stroke(),22));cap(c,"CPU LOAD");cpu=label("— %",38,t.text(),true);c.addView(cpu);cpuMeta=label("Esperando lectura…",12,t.secondary(),false);c.addView(cpuMeta);cpuBar=meter(c);add(body,c);
+ LinearLayout row=new LinearLayout(this);LinearLayout a=card(),b=card();cap(a,"GRAPHICS");gpu=label("—",21,t.text(),true);a.addView(gpu);gpuMeta=label("GPU telemetry",11,t.secondary(),false);a.addView(gpuMeta);cap(b,"THERMAL");temp=label("—",21,t.text(),true);b.addView(temp);row.addView(a,new LinearLayout.LayoutParams(0,-2,1));LinearLayout.LayoutParams q=new LinearLayout.LayoutParams(0,-2,1);q.leftMargin=d(10);row.addView(b,q);add(body,row);
+ LinearLayout bat=card();cap(bat,"BATTERY");batt=label("—",22,t.text(),true);bat.addView(batt);battBar=meter(bat);add(body,bat);
+ LinearLayout dev=card();cap(dev,"DEVICE IDENTITY");device=label("Detectando…",14,t.text(),true);dev.addView(device);kernel=label("Kernel: —",12,t.secondary(),false);dev.addView(kernel);add(body,dev);stamp=label("Última lectura pendiente",10,t.secondary(),false);stamp.setGravity(Gravity.CENTER);body.addView(stamp);}
+ void cpuPage(){title("PROCESSOR","CPU monitor","Carga y frecuencia disponibles para lectura");LinearLayout c=card();cap(c,"TOTAL UTILIZATION");cpu=label("— %",38,t.text(),true);c.addView(cpu);cpuMeta=label("Núcleos: — · Frecuencia: —",12,t.secondary(),false);c.addView(cpuMeta);cpuBar=meter(c);add(body,c);info("LECTURAS SEGURAS","Se consultan /proc y sysfs cuando Android permite leerlos. No se cambian voltajes, frecuencias, governors ni límites térmicos.");}
+ void gpuPage(){title("GRAPHICS","GPU monitor","Estado visible del driver Mali");LinearLayout c=card();cap(c,"GPU STATUS");gpu=label("Buscando interfaz…",21,t.text(),true);c.addView(gpu);gpuMeta=label("Frecuencia: —",12,t.secondary(),false);c.addView(gpuMeta);add(body,c);info("DISPONIBILIDAD","Depende de los nodos expuestos por el driver y los permisos del firmware. No se inventan métricas.");}
+ void kernelPage(){title("SYSTEM INFORMATION","Kernel lab","Identidad e interfaces detectadas");LinearLayout c=card();cap(c,"DEVICE");device=label("—",15,t.text(),true);c.addView(device);kernel=label("Kernel: —",12,t.secondary(),false);c.addView(kernel);add(body,c);LinearLayout f=card();cap(f,"FPK INTERFACE");fpk=label("Comprobando /sys/kernel/fpk…",13,t.text(),true);f.addView(fpk);add(body,f);info("MODO ACTUAL","Diagnóstico de solo lectura. No se ejecutan comandos root, no se escriben nodos sysfs y no se modifica el arranque.");}
+ void logPage(){title("DIAGNOSTICS","Local activity","Registro de lecturas recientes");LinearLayout c=card();c.addView(label(Actions.prefs(this).getString("log","Todavía no hay registros."),11,t.text(),false));add(body,c);Button clear=new Button(this);clear.setText("Limpiar registro local");clear.setAllCaps(false);clear.setOnClickListener(v->{Actions.prefs(this).edit().remove("log").apply();page("LOG");});add(body,clear);}
+ void refresh(){if(busy||body==null)return;busy=true;new Thread(()->{Core.Snapshot s=Core.inspect();Intent b=registerReceiver(null,new IntentFilter(Intent.ACTION_BATTERY_CHANGED));int l=b==null?-1:b.getIntExtra(BatteryManager.EXTRA_LEVEL,-1),sc=b==null?100:b.getIntExtra(BatteryManager.EXTRA_SCALE,100);int pct=l<0||sc<=0?-1:l*100/sc;runOnUiThread(()->{busy=false;String u=s.cpuUsage<0?"No disponible":s.cpuUsage+" %";if(cpu!=null)cpu.setText(u);if(cpuBar!=null)cpuBar.setProgress(Math.max(0,s.cpuUsage));if(cpuMeta!=null)cpuMeta.setText(s.cpuCores+" núcleos · "+s.cpuFrequency);if(gpu!=null)gpu.setText(s.gpuPresent?"Interfaz detectada":"No disponible");if(gpuMeta!=null)gpuMeta.setText(s.gpuInfo);if(temp!=null)temp.setText(s.temperature);if(batt!=null)batt.setText(pct<0?"No disponible":pct+" %");if(battBar!=null)battBar.setProgress(Math.max(0,pct));if(device!=null)device.setText(Build.MANUFACTURER+" "+Build.MODEL+"\nAndroid "+Build.VERSION.RELEASE+" · API "+Build.VERSION.SDK_INT);if(kernel!=null)kernel.setText("Linux "+s.kernel);if(fpk!=null)fpk.setText("FPK CPU: "+(s.fpkPresent?"interfaz detectada":"no detectada")+"\nPerfil: "+s.cpuProfile+"\nCapacidades: "+s.cpuCapabilities);if(stamp!=null)stamp.setText("Actualizado "+new SimpleDateFormat("HH:mm:ss",Locale.getDefault()).format(new Date()));Actions.log(this,"Telemetry · CPU="+u+" · GPU="+s.gpuPresent);});},"fpk-readonly").start();}
 }
