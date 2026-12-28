@@ -160,7 +160,7 @@ static int fpk_set_values(struct fpk_policy *p, s32 min_value, s32 max_value)
 		 */
 		rollback = freq_qos_update_request(&p->min_req, old_min);
 		if (rollback < 0) {
-			pr_err("fpk_cpu: failed to roll back min QoS for policy%d: %d\\n",
+			pr_err("fpk_cpu: failed to roll back min QoS for policy%d: %d\n",
 			       p->policy->cpu, rollback);
 		} else {
 			p->min_value = old_min;
@@ -225,7 +225,7 @@ rollback:
 						  changes[i].old_min,
 						  changes[i].old_max);
 		if (rollback_ret)
-			pr_err("fpk_cpu: partial profile rollback failed for policy%d: %d\\n",
+			pr_err("fpk_cpu: partial profile rollback failed for policy%d: %d\n",
 			       changes[i].entry->policy->cpu, rollback_ret);
 	}
 	while (i > 0) {
@@ -236,7 +236,7 @@ rollback:
 					      changes[i].old_min,
 					      changes[i].old_max);
 		if (rollback_ret)
-			pr_err("fpk_cpu: profile rollback failed for policy%d: %d\\n",
+			pr_err("fpk_cpu: profile rollback failed for policy%d: %d\n",
 			       changes[i].entry->policy->cpu, rollback_ret);
 	}
 out:
