@@ -1,12 +1,7 @@
 name: FPK A35 kernel builder
 
 on:
-  # Smoke build automático al cambiar el builder; solo Android 15 stock.
-  push:
-    branches: [fix/android15-sysroot-toolchain]
-    paths:
-      - 'build.sh'
-      - '.github/workflows/kernel-build.yml'
+  # El kernel solo se compila cuando la persona lo inicia manualmente.
   workflow_dispatch:
     inputs:
       android_version:
