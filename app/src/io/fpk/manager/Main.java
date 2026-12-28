@@ -47,7 +47,7 @@ public class Main extends Activity {
         LinearLayout head=new LinearLayout(this);head.setGravity(Gravity.CENTER_VERTICAL);head.setPadding(d(19),d(16),d(19),d(12));
         TextView mark=label(t.mark(),23,t.background(),true);mark.setGravity(Gravity.CENTER);mark.setBackground(t.rounded(t.accent(),t.accent(),t.oneui()?14:t.girly()?23:15));head.addView(mark,new LinearLayout.LayoutParams(d(46),d(46)));
         LinearLayout brand=col();brand.setPadding(d(12),0,0,0);brand.addView(label("F P K  /  A 3 5",10,t.accent(),true));brand.addView(label("Kernel Manager",20,t.text(),true));head.addView(brand,new LinearLayout.LayoutParams(0,-2,1));
-        TextView ver=label("0.6.4 DEV",10,t.secondary(),true);ver.setPadding(d(10),d(7),d(10),d(7));ver.setBackground(t.rounded(t.surfaceAlt(),t.stroke(),20));head.addView(ver);root.addView(head);
+        TextView ver=label("0.6.5 DEV",10,t.secondary(),true);ver.setPadding(d(10),d(7),d(10),d(7));ver.setBackground(t.rounded(t.surfaceAlt(),t.stroke(),20));head.addView(ver);root.addView(head);
         HorizontalScrollView tabs=new HorizontalScrollView(this);tabs.setHorizontalScrollBarEnabled(false);nav=new LinearLayout(this);nav.setPadding(d(12),d(5),d(12),d(12));
         String[] pages={"OVERVIEW","CPU","GPU","PROFILES","KERNEL","LOG"};
         for(String page:pages){final String key=page;String caption=page.equals("OVERVIEW")?"Inicio":page.equals("PROFILES")?"Perfiles":page.equals("KERNEL")?"Kernel":page.equals("LOG")?"Registro":page;
@@ -119,13 +119,13 @@ public class Main extends Activity {
     private void setBusy(boolean b){busy=b;if(b)toast("Procesando solicitud…");}
     private void toast(String s){Toast.makeText(this,s,Toast.LENGTH_SHORT).show();}
     private void refresh(){
-        if(busy)return;int battery=-1;
+        if(busy)return;busy=true;int battery=-1;
         try{Intent i=registerReceiver(null,new IntentFilter(Intent.ACTION_BATTERY_CHANGED));int l=i==null?-1:i.getIntExtra(BatteryManager.EXTRA_LEVEL,-1);int sc=i==null?100:i.getIntExtra(BatteryManager.EXTRA_SCALE,100);if(l>=0&&sc>0)battery=l*100/sc;}catch(Exception ignored){}
         final int pct=battery;new Thread(()->{Core.Snapshot s=null;try{s=Core.inspect();}catch(Exception e){android.util.Log.e("FPK-Manager","Read failed",e);}final Core.Snapshot value=s;
-            runOnUiThread(()->{if(value==null)return;boolean profileChanged=selected.equals("PROFILES")&&!lastProfileUiKey.equals(value.cpuProfile+"|"+value.cpuCapabilities);
+            runOnUiThread(()->{busy=false;if(value==null){if(stamp!=null)stamp.setText("Lectura no disponible");return;}boolean profileChanged=selected.equals("PROFILES")&&!lastProfileUiKey.equals(value.cpuProfile+"|"+value.cpuCapabilities);
                 snapshot=value;
                 if(profileChanged){body.removeAllViews();profilesPage();styleNav();}
-                renderSnapshot(value);if(batteryValue!=null)batteryValue.setText(pct<0?"No disponible":pct+" %");if(batteryBar!=null)batteryBar.setProgress(Math.max(0,pct));if(stamp!=null)stamp.setText("Actualizado "+new SimpleDateFormat("HH:mm:ss",Locale.getDefault()).format(new Date()));Actions.log(this,"Lectura · CPU="+value.cpuUsage+" · FPK="+value.cpuProfile);});
+                renderSnapshot(value);if(batteryValue!=null)batteryValue.setText(pct<0?"No disponible":pct+" %");if(batteryBar!=null)batteryBar.setProgress(Math.max(0,pct));if(stamp!=null)stamp.setText("Actualizado "+new SimpleDateFormat("HH:mm:ss",Locale.getDefault()).format(new Date()));});
         },"fpk-telemetry").start();
     }
     private void renderSnapshot(Core.Snapshot s){
