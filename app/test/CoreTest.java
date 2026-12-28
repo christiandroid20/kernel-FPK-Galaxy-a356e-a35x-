@@ -11,7 +11,17 @@ public final class CoreTest {
         check(Core.parseCpuCounters("cpu 1 2 nope 4 5")==null,"reject malformed counters");
         check(Core.parseCpuCounters(null)==null,"reject null counters");
         String caps="api=2\ncpu_profiles=Galaxy S Mode,Gaming Mode,Balanced Mode,Interactive Mode,PowerSave Mode,Undervolt Mode\nundervolt=unsupported_no_validated_voltage_control\n";
-        check(Core.supportsProfile(caps,"Galaxy S Mode"),"find supported profile");
+        check(Core.supportsProfile(caps,"Galaxy S Mode"),"find API 2 profile");
+        check("Galaxy S Mode".equals(Core.kernelProfileName(caps,"Galaxy S Mode")),"preserve API 2 token");
+        check(Core.supportsProfile(caps,"Undervolt Mode"),"kernel advertises unsupported undervolt entry");
+        check(!Core.supportsProfile(caps,"Unknown"),"reject unknown profile");
+        String legacy="api=1\\ncpu_profiles=balanced,interactive,gaming,powersave,performance\\n";
+        check("performance".equals(Core.kernelProfileName(legacy,"Galaxy S Mode")),"map Galaxy S Mode to legacy performance");
+        check("gaming".equals(Core.kernelProfileName(legacy,"Gaming Mode")),"map Gaming Mode to legacy gaming");
+        check("balanced".equals(Core.kernelProfileName(legacy,"Balanced Mode")),"map Balanced Mode to legacy balanced");
+        check("interactive".equals(Core.kernelProfileName(legacy,"Interactive Mode")),"map Interactive Mode to legacy interactive");
+        check("powersave".equals(Core.kernelProfileName(legacy,"PowerSave Mode")),"map PowerSave Mode to legacy powersave");
+        check(!Core.supportsProfile(legacy,"Undervolt Mode"),"legacy ABI does not expose undervolt");
         check(Core.supportsProfile(caps,"Undervolt Mode"),"kernel advertises undervolt name");
         check(!Core.supportsProfile(caps,"Unknown"),"reject unknown profile");
         check(!Core.isUndervoltSupported(caps),"undervolt remains unsupported");
