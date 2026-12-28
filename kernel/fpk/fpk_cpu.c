@@ -125,6 +125,57 @@ static int fpk_profile_values(struct cpufreq_policy *policy,
 	}
 }
 
+static int fpk_set_values(struct fpk_policy *p, s32 min_value, s32 max_value)
+{
+	s32 old_min = p->min_value;
+	int ret, rollback;
+
+	ret = freq_qos_update_request(&p->min_req, min_value);
+	if (ret < 0)
+		return ret;
+	p->min_value = min_value;
+
+	ret = freq_qos_update_request(&p->max_req, max_value);
+	if (ret < 0) {
+		/*
+		 * Keep software state synchronized with the min request even if
+		 * rollback fails, so the caller can retry restoring the old pair.
+		 */
+		rollback = freq_qos_update_request(&p->min_req, old_min);
+		if (rollback < 0) {
+			pr_err("fpk_cpu: failed to roll back min QoS for policy%d: %d\n",
+			       p->policy->cpu, rollback);
+		} else {
+			p->min_value = old_min;
+		}
+		return ret;
+	}
+
+	p->max_value = max_value;
+	return 0;
+}
+
+/* Best-effort rollback: restore both requests even if one update fails. */
+static int fpk_restore_values(struct fpk_policy *p, s32 min_value,
+			      s32 max_value)
+{
+	int min_ret, max_ret;
+
+	min_ret = freq_qos_update_request(&p->min_req, min_value);
+	if (min_ret >= 0)
+		p->min_value = min_value;
+
+	max_ret = freq_qos_update_request(&p->max_req, max_value);
+	if (max_ret >= 0)
+		p->max_value = max_value;
+
+	if (min_ret < 0)
+		return min_ret;
+	if (max_ret < 0)
+		return max_ret;
+	return 0;
+}
+
 /* Caller holds fpk_lock. All policies change together or are rolled back. */
 static int fpk_apply_profile(unsigned int profile_index)
 {
