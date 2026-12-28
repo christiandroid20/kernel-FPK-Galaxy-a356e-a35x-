@@ -127,7 +127,10 @@ public final class Core {
             "/sys/devices/platform/11800000.mali/clock");
         String table=read("/sys/kernel/gpu/gpu_freq_table");
         String k=read("/proc/sys/kernel/osrelease");
-        boolean f=!"No disponible".equals(p) || !"No disponible".equals(c);
+        if ("No disponible".equals(k) && unameRelease != null && !unameRelease.trim().isEmpty())
+            k=unameRelease.trim();
+        boolean cpuInterface=!"No disponible".equals(p) && !"No disponible".equals(c);
+        boolean f=hasFpkIdentity(unameVersion) || cpuInterface;
         boolean gpu=!"No disponible".equals(g) || !"No disponible".equals(table);
         return new Snapshot(k,cpuFrequency(),g,temperature(),p,c,
             gpu ? ("Frecuencia: "+g+"\nTabla: "+table) : "No se encontró una interfaz GPU legible",
@@ -137,7 +140,8 @@ public final class Core {
     public static String inventory(Snapshot s) {
         return "Kernel: "+s.kernel+"\nCPU: "+s.cpuUsage+"%\nNúcleos: "+s.cpuCores
             +"\nFrecuencia CPU: "+s.cpuFrequency+"\nTemperatura: "+s.temperature
-            +"\nInterfaz FPK: "+(s.fpkPresent?"detectada":"no detectada")
+            +"\nIdentidad FPK: "+(s.fpkPresent?"detectada":"no detectada")
+            +"\nInterfaz CPU FPK: "+(s.fpkCpuAvailable?"disponible":"no disponible")
             +"\nInterfaz GPU: "+(s.gpuPresent?"detectada":"no detectada")
             +"\n\nLecturas de solo lectura; no se modificó el sistema.";
     }
