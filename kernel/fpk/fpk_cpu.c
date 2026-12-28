@@ -33,7 +33,7 @@ struct fpk_profile {
 static const struct fpk_profile profiles[] = {
 	{ "balanced",    0,   0 },
 	{ "interactive", 40,  0 },
-	{ "gaming",      50, 90 },
+	{ "gaming",      50,  0 },
 	{ "powersave",   0,  70 },
 	{ "performance", 70,  0 },
 };
