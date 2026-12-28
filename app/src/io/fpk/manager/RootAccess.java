@@ -24,12 +24,14 @@ public final class RootAccess {
         if(!r.success)return r;
         return isRootIdentity(r.output)?r:new Result(false,"su no elevó privilegios (uid distinto de 0): "+r.output);
     }
-    public static Result applyProfile(String profile){
+    public static Result applyProfile(String profile,String capabilities){
         if(!isKnownProfile(profile))return new Result(false,"Perfil no permitido o no implementado.");
-        String cmd="printf '%s\\n' '"+profile+"' > "+NODE+" && cat "+NODE;
+        String kernelName=Core.kernelProfileName(capabilities,profile);
+        if(kernelName==null)return new Result(false,"El kernel no anuncia un identificador compatible para este perfil.");
+        String cmd="printf '%s\\n' '"+kernelName+"' > "+NODE+" && cat "+NODE;
         Result r=run(cmd,45);
         if(!r.success)return r;
-        return profile.equals(r.output)?new Result(true,r.output):
+        return kernelName.equals(r.output)?new Result(true,r.output):
             new Result(false,"El kernel no confirmó el perfil. Respuesta: "+r.output);
     }
     private static Result run(String command,int seconds){
