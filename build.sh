@@ -204,17 +204,17 @@ DTBOS=(
 
 {
   set -x
-  make "\${HOST_BUILD_ARGS[@]}" "\${PAHOLE_ARG[@]}" s5e8835-a35xjvxx_defconfig
+  make "${HOST_BUILD_ARGS[@]}" "${PAHOLE_ARG[@]}" s5e8835-a35xjvxx_defconfig
   if [[ "$FPK" == "1" ]]; then
     ./scripts/config -e FPK_CPU
-    make "\${HOST_BUILD_ARGS[@]}" olddefconfig
+    make "${HOST_BUILD_ARGS[@]}" olddefconfig
   fi
   if [[ "$KSU" == "1" ]]; then
     ./scripts/config -e KSU
-    make "\${HOST_BUILD_ARGS[@]}" olddefconfig
+    make "${HOST_BUILD_ARGS[@]}" olddefconfig
   fi
-  EXPECTED_KERNEL_RELEASE="$(make "\${HOST_BUILD_ARGS[@]}" "\${PAHOLE_ARG[@]}" kernelrelease)"
-  make "\${HOST_BUILD_ARGS[@]}" "\${PAHOLE_ARG[@]}" -j"$(nproc)"
+  EXPECTED_KERNEL_RELEASE="$(make "${HOST_BUILD_ARGS[@]}" "${PAHOLE_ARG[@]}" kernelrelease)"
+  make "${HOST_BUILD_ARGS[@]}" "${PAHOLE_ARG[@]}" -j"$(nproc)"
   ACTUAL_KERNEL_RELEASE="$(cat include/config/kernel.release)"
   [[ "$ACTUAL_KERNEL_RELEASE" == "$EXPECTED_KERNEL_RELEASE" ]] || {
     echo "ERROR: kernel.release cambió durante la compilación." >&2
@@ -241,7 +241,7 @@ if len(value.encode("ascii")) > 64:
 print("UTS_VERSION verificado:", value)
 print("UTS_VERSION bytes:", len(value.encode("ascii")))
 PY
-  make "\${HOST_BUILD_ARGS[@]}" "\${PAHOLE_ARG[@]}" "\${DTBOS[@]}"
+  make "${HOST_BUILD_ARGS[@]}" "${PAHOLE_ARG[@]}" "${DTBOS[@]}"
   set +x
 } 2>&1 | tee "$D/build.log"
 
