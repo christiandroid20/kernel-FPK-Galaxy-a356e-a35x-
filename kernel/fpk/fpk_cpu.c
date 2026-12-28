@@ -144,22 +144,30 @@ static int fpk_profile_values(struct cpufreq_policy *policy,
 /* Caller holds fpk_lock. Values are committed only after both QoS updates. */
 static int fpk_set_values(struct fpk_policy *p, s32 min_value, s32 max_value)
 {
+	s32 old_min = p->min_value;
 	int ret, rollback;
 
 	ret = freq_qos_update_request(&p->min_req, min_value);
 	if (ret < 0)
 		return ret;
+	p->min_value = min_value;
 
 	ret = freq_qos_update_request(&p->max_req, max_value);
 	if (ret < 0) {
-		rollback = freq_qos_update_request(&p->min_req, p->min_value);
-		if (rollback < 0)
-			pr_err("fpk_cpu: failed to roll back min QoS for policy%d: %d\n",
+		/*
+		 * Keep software state synchronized with the min request even if
+		 * rollback fails, so the caller can retry restoring the old pair.
+		 */
+		rollback = freq_qos_update_request(&p->min_req, old_min);
+		if (rollback < 0) {
+			pr_err("fpk_cpu: failed to roll back min QoS for policy%d: %d\\n",
 			       p->policy->cpu, rollback);
+		} else {
+			p->min_value = old_min;
+		}
 		return ret;
 	}
 
-	p->min_value = min_value;
 	p->max_value = max_value;
 	return 0;
 }
@@ -209,6 +217,17 @@ static int fpk_apply_profile(unsigned int profile_index)
 	goto out;
 
 rollback:
+	/* Restore the failing policy too if its min request changed partially. */
+	if (i < count &&
+	    (changes[i].entry->min_value != changes[i].old_min ||
+	     changes[i].entry->max_value != changes[i].old_max)) {
+		int rollback_ret = fpk_set_values(changes[i].entry,
+						  changes[i].old_min,
+						  changes[i].old_max);
+		if (rollback_ret)
+			pr_err("fpk_cpu: partial profile rollback failed for policy%d: %d\\n",
+			       changes[i].entry->policy->cpu, rollback_ret);
+	}
 	while (i > 0) {
 		int rollback_ret;
 
@@ -217,7 +236,7 @@ rollback:
 					      changes[i].old_min,
 					      changes[i].old_max);
 		if (rollback_ret)
-			pr_err("fpk_cpu: profile rollback failed for policy%d: %d\n",
+			pr_err("fpk_cpu: profile rollback failed for policy%d: %d\\n",
 			       changes[i].entry->policy->cpu, rollback_ret);
 	}
 out:
