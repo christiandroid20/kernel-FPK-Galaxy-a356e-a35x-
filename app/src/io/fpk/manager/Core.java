@@ -45,7 +45,7 @@ public final class Core {
             return new long[]{total,idle};
         }catch(NumberFormatException e){return null;}
     }
-    public static boolean supportsProfile(String caps,String profile){
+    private static boolean supportsExactProfile(String caps,String profile){
         if(caps==null||profile==null)return false;
         for(String line:caps.split("\\n"))if(line.startsWith("cpu_profiles=")){
             for(String p:line.substring(13).split(","))if(profile.equals(p.trim()))return true;
@@ -53,17 +53,38 @@ public final class Core {
         }
         return false;
     }
+    /** Resolve a UI label to the exact token advertised by either FPK ABI generation. */
+    public static String kernelProfileName(String caps,String profile){
+        if(supportsExactProfile(caps,profile))return profile;
+        if(profile==null)return null;
+        String legacy;
+        switch(profile){
+            case "Galaxy S Mode": legacy="performance"; break;
+            case "Gaming Mode": legacy="gaming"; break;
+            case "Balanced Mode": legacy="balanced"; break;
+            case "Interactive Mode": legacy="interactive"; break;
+            case "PowerSave Mode": legacy="powersave"; break;
+            default: return null;
+        }
+        return supportsExactProfile(caps,legacy)?legacy:null;
+    }
+    public static boolean supportsProfile(String caps,String profile){
+        return kernelProfileName(caps,profile)!=null;
+    }
     public static boolean isUndervoltSupported(String caps){
         if(caps==null)return false;
         for(String line:caps.split("\\n"))if(line.startsWith("undervolt="))return "supported".equalsIgnoreCase(line.substring(10).trim());
         return false;
     }
     public static String profileDescription(String p,String caps){
-        if("Galaxy S Mode".equals(p))return "Solicita el OPP de CPU más alto ya existente. No añade frecuencias ni cambia voltajes.";
-        if("Gaming Mode".equals(p))return "Solicita el OPP de CPU más alto existente. La GPU y Samsung Game Booster siguen bajo control Samsung.";
-        if("Balanced Mode".equals(p))return "Libera los límites FPK y conserva la gestión nativa Samsung de CPU, EMS y térmica.";
-        if("Interactive Mode".equals(p))return "Conserva el comportamiento nativo Samsung y su input booster; no fuerza una frecuencia fija.";
-        if("PowerSave Mode".equals(p))return "Limita el máximo al segundo OPP válido por debajo del más alto, cuando existe.";
+        if(caps==null)return "Esperando las capacidades del kernel…";
+        String mapped=kernelProfileName(caps,p);
+        boolean legacy=mapped!=null&&!mapped.equals(p);
+        if("Galaxy S Mode".equals(p))return legacy?"ABI heredado: solicita un mínimo de CPU cercano al 70% del máximo por política; sujeto a límites Samsung.":"Solicita el OPP de CPU más alto ya existente. No añade frecuencias ni cambia voltajes.";
+        if("Gaming Mode".equals(p))return legacy?"ABI heredado: solicita mínimo 50% y máximo 90% de CPU; no controla GPU ni Game Booster.":"Solicita el OPP de CPU más alto existente. La GPU y Samsung Game Booster siguen bajo control Samsung.";
+        if("Balanced Mode".equals(p))return "Libera las peticiones FPK y conserva la gestión nativa Samsung de CPU, EMS y térmica.";
+        if("Interactive Mode".equals(p))return legacy?"ABI heredado: solicita un mínimo de CPU cercano al 40% del máximo por política.":"Conserva el comportamiento nativo Samsung y su input booster; no fuerza una frecuencia fija.";
+        if("PowerSave Mode".equals(p))return legacy?"ABI heredado: limita el máximo de CPU a cerca del 70% de la frecuencia máxima de cada política.":"Limita el máximo al segundo OPP válido por debajo del más alto, cuando existe.";
         if("Undervolt Mode".equals(p))return isUndervoltSupported(caps)?"El kernel declara soporte; falta validar el control de voltaje.":"No disponible: el kernel actual declara undervolt=unsupported.";
         return "Perfil desconocido.";
     }
