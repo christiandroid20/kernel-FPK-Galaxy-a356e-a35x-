@@ -1,39 +1,43 @@
 package io.fpk.manager;
 
-import org.junit.Test;
-import static org.junit.Assert.*;
-
-public class CoreTest {
-    @Test
-    public void missingPathReturnsUnavailable() {
-        assertEquals("No disponible", Core.read("/path/that/does/not/exist"));
+/** Plain JVM smoke tests for the FPK ABI and privileged profile allowlist. */
+public final class CoreTest {
+    private static void check(boolean value,String message){
+        if(!value)throw new AssertionError(message);
     }
+    public static void main(String[] args){
+        check("No disponible".equals(Core.read("/path/that/does/not/exist")),"missing path");
 
-    @Test
-    public void parsesOnlyAggregateCpuStatRow() {
-        long[] counters = Core.parseCpuCounters("cpu 100 20 30 40 5 6 7 8");
-        assertNotNull(counters);
-        assertEquals(216L, counters[0]);
-        assertEquals(45L, counters[1]);
-        assertNull(Core.parseCpuCounters("cpu0 100 20 30 40 5 6"));
-    }
+        long[] counters=Core.parseCpuCounters("cpu 100 20 30 40 5 6 7 8");
+        check(counters!=null&&counters[0]==216L&&counters[1]==45L,"aggregate cpu counters");
+        check(Core.parseCpuCounters("cpu0 1 2 3 4 5")==null,"reject cpu0 row");
+        check(Core.parseCpuCounters("cpu 1 2 nope 4 5")==null,"reject malformed counters");
+        check(Core.parseCpuCounters(null)==null,"reject null counters");
 
-    @Test
-    public void rejectsMalformedCpuCounters() {
-        assertNull(Core.parseCpuCounters("cpu 10 20 invalid 40 5"));
-        assertNull(Core.parseCpuCounters(null));
-    }
+        String api2="api=2\ncpu_profiles=Galaxy S Mode,Gaming Mode,Balanced Mode,Interactive Mode,PowerSave Mode,Undervolt Mode\nundervolt=unsupported_no_validated_voltage_control\n";
+        check(Core.supportsProfile(api2,"Galaxy S Mode"),"find API 2 profile");
+        check("Galaxy S Mode".equals(Core.kernelProfileName(api2,"Galaxy S Mode")),"preserve API 2 token");
+        check(Core.supportsProfile(api2,"Undervolt Mode"),"detect unsupported API 2 entry");
+        check(!Core.isUndervoltSupported(api2),"undervolt stays unsupported");
+        check(Core.profileDescription("Gaming Mode",api2).contains("Samsung Game Booster"),"accurate API 2 gaming description");
 
-    @Test
-    public void inventoryStatesReadOnlyBehavior() {
-        Core.Snapshot snapshot = new Core.Snapshot(
-            "5.15.153", "1800 MHz promedio", "No disponible",
-            "35.0 °C", "No disponible", "No disponible",
-            "No se encontró una interfaz GPU legible",
-            false, false, 25, 8
-        );
-        String report = Core.inventory(snapshot);
-        assertTrue(report.contains("Lecturas de solo lectura"));
-        assertTrue(report.contains("Interfaz FPK: no detectada"));
+        String api1="api=1\ncpu_profiles=balanced,interactive,gaming,powersave,performance\n";
+        check("performance".equals(Core.kernelProfileName(api1,"Galaxy S Mode")),"map Galaxy S Mode to legacy performance");
+        check("gaming".equals(Core.kernelProfileName(api1,"Gaming Mode")),"map Gaming Mode to legacy gaming");
+        check("balanced".equals(Core.kernelProfileName(api1,"Balanced Mode")),"map Balanced Mode to legacy balanced");
+        check("interactive".equals(Core.kernelProfileName(api1,"Interactive Mode")),"map Interactive Mode to legacy interactive");
+        check("powersave".equals(Core.kernelProfileName(api1,"PowerSave Mode")),"map PowerSave Mode to legacy powersave");
+        check(!Core.supportsProfile(api1,"Undervolt Mode"),"legacy ABI does not expose undervolt");
+        check(Core.profileDescription("Gaming Mode",api1).contains("50%"),"accurate legacy gaming description");
+
+        check(RootAccess.isRootIdentity("uid=0(root) gid=0(root)"),"recognize root identity");
+        check(!RootAccess.isRootIdentity("uid=2000(shell) gid=2000(shell)"),"reject shell identity");
+        check(RootAccess.isKnownProfile("Galaxy S Mode"),"allow known writable profile");
+        check(RootAccess.isKnownProfile("PowerSave Mode"),"allow powersave profile");
+        check(!RootAccess.isKnownProfile("Undervolt Mode"),"never write unsupported undervolt");
+        check(!RootAccess.isKnownProfile("x' ; reboot"),"reject arbitrary shell input");
+
+        check(Core.profileDescription("Undervolt Mode",api2).contains("No disponible"),"honest unsupported undervolt label");
+        System.out.println("FPK Manager core tests: PASS");
     }
 }
