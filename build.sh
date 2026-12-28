@@ -204,17 +204,17 @@ DTBOS=(
 
 {
   set -x
-  make "${HOST_BUILD_ARGS[@]}" "${PAHOLE_ARG[@]}" s5e8835-a35xjvxx_defconfig
+  make "\${HOST_BUILD_ARGS[@]}" "\${PAHOLE_ARG[@]}" s5e8835-a35xjvxx_defconfig
   if [[ "$FPK" == "1" ]]; then
     ./scripts/config -e FPK_CPU
-    make "${HOST_BUILD_ARGS[@]}" olddefconfig
+    make "\${HOST_BUILD_ARGS[@]}" olddefconfig
   fi
   if [[ "$KSU" == "1" ]]; then
     ./scripts/config -e KSU
-    make "${HOST_BUILD_ARGS[@]}" olddefconfig
+    make "\${HOST_BUILD_ARGS[@]}" olddefconfig
   fi
-  EXPECTED_KERNEL_RELEASE="$(make "${HOST_BUILD_ARGS[@]}" "${PAHOLE_ARG[@]}" kernelrelease)"
-  make "${HOST_BUILD_ARGS[@]}" "${PAHOLE_ARG[@]}" -j"$(nproc)"
+  EXPECTED_KERNEL_RELEASE="$(make "\${HOST_BUILD_ARGS[@]}" "\${PAHOLE_ARG[@]}" kernelrelease)"
+  make "\${HOST_BUILD_ARGS[@]}" "\${PAHOLE_ARG[@]}" -j"$(nproc)"
   ACTUAL_KERNEL_RELEASE="$(cat include/config/kernel.release)"
   [[ "$ACTUAL_KERNEL_RELEASE" == "$EXPECTED_KERNEL_RELEASE" ]] || {
     echo "ERROR: kernel.release cambió durante la compilación." >&2
@@ -228,8 +228,20 @@ path = pathlib.Path(sys.argv[1])
 if not path.is_file():
     raise SystemExit("ERROR: falta include/generated/compile.h")
 text = path.read_text(encoding="utf-8")
-match = re.search(r'^#define UTS_VERSION "([^"]*)"
-  make "${HOST_BUILD_ARGS[@]}" "${PAHOLE_ARG[@]}" "${DTBOS[@]}"
+match = re.search(r'^#define UTS_VERSION "([^"]*)"$', text, re.M)
+if not match:
+    raise SystemExit("ERROR: compile.h no contiene UTS_VERSION")
+value = match.group(1)
+if " ChristyKernel " not in value:
+    raise SystemExit("ERROR: UTS_VERSION no contiene la marca ChristyKernel.")
+if not value.endswith(sys.argv[2]):
+    raise SystemExit("ERROR: UTS_VERSION no termina con el timestamp dinámico de esta compilación.")
+if len(value.encode("ascii")) > 64:
+    raise SystemExit(f"ERROR: UTS_VERSION excede 64 bytes ({len(value)}).")
+print("UTS_VERSION verificado:", value)
+print("UTS_VERSION bytes:", len(value.encode("ascii")))
+PY
+  make "\${HOST_BUILD_ARGS[@]}" "\${PAHOLE_ARG[@]}" "\${DTBOS[@]}"
   set +x
 } 2>&1 | tee "$D/build.log"
 
