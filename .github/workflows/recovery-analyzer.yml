@@ -117,6 +117,7 @@ jobs:
             ${{ runner.temp }}/fpk-recovery-step3/security-dependencies.txt
             ${{ runner.temp }}/fpk-recovery-step3/usb-host-audit.txt
             ${{ runner.temp }}/fpk-recovery-step3/kernel-config-audit.txt
+            ${{ runner.temp }}/fpk-recovery-step3/ramdisk-module-audit.txt
             ${{ runner.temp }}/fpk-recovery-step3/SHA256.txt
             ${{ runner.temp }}/fpk-recovery-step3/TOOLCHAIN-INFO.txt
           if-no-files-found: error
