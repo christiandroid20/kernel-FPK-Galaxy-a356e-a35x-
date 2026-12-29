@@ -55,6 +55,7 @@ El workflow publica `fpk-recovery-audit-step3-<run_number>` con los informes de 
 - `security-dependencies.txt`
 - `usb-host-audit.txt`
 - `kernel-config-audit.txt`
+- `ramdisk-module-audit.txt`: módulos `.ko` y archivos `modules.dep`, `modules.alias`, `modules.load*` encontrados dentro de los ramdisks.
 - `SHA256.txt`
 - `TOOLCHAIN-INFO.txt`
 
@@ -62,7 +63,7 @@ Los binarios de imágenes, kernels y ramdisks permanecen en el directorio tempor
 
 ### Límites de interpretación
 
-La presencia de un archivo `.rc`, ejecutable, módulo o referencia en un ramdisk no prueba que un servicio pueda arrancar en recovery. El análisis de seguridad y USB es evidencia estática; no demuestra desbloqueo de datos, disponibilidad de TEE ni funcionamiento real de USB Host/OTG. La auditoría de kernel se limita a configuraciones y módulos que existan en el checkout del repositorio. Si no hay `.config` o módulos, se registra como pendiente.
+La presencia de un archivo `.rc`, ejecutable, módulo o referencia en un ramdisk no prueba que un servicio pueda arrancar en recovery. El análisis de seguridad y USB es evidencia estática; no demuestra desbloqueo de datos, disponibilidad de TEE ni funcionamiento real de USB Host/OTG. La auditoría de kernel se limita a configuraciones y módulos que existan en el checkout del repositorio. Si no hay `.config` o módulos, se registra como pendiente. Los módulos empaquetados en los ramdisks se inventarían por separado en `ramdisk-module-audit.txt`; la presencia en CPIO o en una lista de carga no demuestra compatibilidad ABI ni carga exitosa.
 
 El workflow verifica el SHA-256 esperado de `Resources.zip`. Si se usa otra URL, también debe proporcionarse el hash esperado correspondiente. No modifica ni flashea imágenes, no modifica bootloader, metadata ni userdata, y no construye un recovery.
 
