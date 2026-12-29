@@ -123,9 +123,9 @@ def parse_info(text):
 def read_kernel_configs(repo_root):
     found = []
     for p in repo_root.rglob("*"):
-        if not p.is_file() or p.stat().st_size > 32*1024*1024: continue
+        if ".git" in p.parts or not p.is_file() or p.stat().st_size > 32*1024*1024: continue
         n = p.name.lower()
-        if n in (".config", "config.gz") or n.endswith("_defconfig") or n in ("modules.dep", "modules.alias", "modules.load", "modules.load.recovery", "modules.blocklist") or n.endswith(".ko"):
+        if n in (".config", "config.gz") or n.endswith("_defconfig") or n in ("modules.dep", "modules.alias", "modules.load", "modules.load.recovery", "modules.blocklist", "image", "image.gz", "image.lz4", "vmlinux", "kernel.release") or n.endswith(".ko"):
             found.append(p)
     lines = ["Kernel config/module audit (repository checkout only)", ""]
     if not found:
@@ -133,9 +133,9 @@ def read_kernel_configs(repo_root):
     for p in found[:5000]:
         rel = str(p.relative_to(repo_root))
         lines.append(f"FOUND: {rel} ({p.stat().st_size} bytes)")
-        if p.name == ".config" or p.name.endswith("_defconfig"):
+        if p.name == ".config" or p.name.endswith("_defconfig") or p.name == "config.gz":
             try:
-                txt = p.read_text(errors="replace")
+                txt = gzip.open(p, "rt", errors="replace").read() if p.name == "config.gz" else p.read_text(errors="replace")
                 for key in KERNEL_KEYS:
                     vals = [x for x in txt.splitlines() if x.startswith(key+"=") or x == "# "+key+" is not set"]
                     lines.extend("  "+x for x in vals[:2])
@@ -154,6 +154,7 @@ def main():
     ap.add_argument("--out", required=True)
     ap.add_argument("--unpack-tool", required=True)
     ap.add_argument("--repo-root", default=".")
+    ap.add_argument("--step2-configs", default="")
     ap.add_argument("--expected-sha256", default="")
     ap.add_argument("--self-test", action="store_true")
     args = ap.parse_args()
@@ -231,7 +232,7 @@ def main():
                                    ("vendor_bootconfig_size","bootconfig_size")):
                     if key in meta: row[field]=meta[key]
                 if "vendor_ramdisk_table" in p.stdout:
-                    row["vendor_ramdisk_entry_count"]=str(len(re.findall(r"vendor_ramdisk\\d+:",p.stdout)))
+                    row["vendor_ramdisk_entry_count"]=str(len(re.findall(r"vendor_ramdisk\d+:",p.stdout)))
                 files = list(unpack_dir.iterdir())
                 kernels = [x for x in files if x.name == "kernel"]
                 ramdisks = [x for x in files if x.name == "ramdisk" or x.name == "vendor_ramdisk" or re.fullmatch(r"vendor_ramdisk\d+",x.name)]
@@ -249,6 +250,10 @@ def main():
                         entries=parse_cpio(payload)
                         for ent in entries:
                             inventory.append((target,rd.name,ent["name"],ent["kind"],ent["size"],"safe" if ent["safe"] else "rejected"))
+                            if any(k in ent["name"].lower() for k in SECURITY):
+                                security_text.append("RAMDISK COMPONENT: %s/%s/%s (%s, %s bytes)" % (target, rd.name, ent["name"], ent["kind"], ent["size"]))
+                            if any(k in ent["name"].lower() for k in USB):
+                                usb_text.append("RAMDISK COMPONENT: %s/%s/%s (%s, %s bytes)" % (target, rd.name, ent["name"], ent["kind"], ent["size"]))
                             if not ent["safe"]: continue
                             body=ent["data"]
                             if body and INTERESTING.search(ent["name"]):
@@ -263,6 +268,7 @@ def main():
                                     usb_text.append(f"\n### {target}/{rd.name}/{ent['name']}\n{decoded[:TEXT_LIMIT]}")
                     except Exception as e:
                         row["errors"] += f" ramdisk {rd.name}: {type(e).__name__}: {e};"
+                row["status"] = "PARTIAL" if row["errors"] else "OK"
                 image_rows.append(row)
             except Exception as e:
                 image_rows.append({"name":target,"zip_path":info.filename,"status":"ERROR","errors":f"{type(e).__name__}: {e}"})
