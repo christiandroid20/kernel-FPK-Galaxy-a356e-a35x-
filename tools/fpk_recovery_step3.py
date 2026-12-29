@@ -97,7 +97,7 @@ def decompress_ramdisk(src, work):
         kind = detect(f.read(16))
     if kind == "CPIO-NEWC":
         return src.read_bytes(), kind
-    out = work / (src.name + ".unpacked")
+    out = work / (src.parent.name + "_" + src.name + ".unpacked")
     if kind == "GZIP":
         with gzip.open(src, "rb") as f: payload = stream_read_limited(f, MAX_RAMDISK)
     elif kind in ("XZ", "LZMA-ALONE"):
@@ -288,6 +288,9 @@ def main():
                 row["dtb_present"]="yes" if dtbs else "no"
                 row["extraction"]="AOSP unpack successful"
                 for rd in ramdisks:
+                    if rd.stat().st_size == 0:
+                        row["ramdisk_compression"]=(row["ramdisk_compression"]+"; " if row["ramdisk_compression"] else "")+rd.name+":EMPTY (zero-byte ramdisk; skipped)"
+                        continue
                     try:
                         payload, comp = decompress_ramdisk(rd,scratch)
                         row["ramdisk_compression"]=(row["ramdisk_compression"]+"; " if row["ramdisk_compression"] else "")+rd.name+":"+comp
@@ -386,10 +389,10 @@ def test_cpio():
     assert detect(b"AVB0") == "AVB0"
     assert detect(bytes.fromhex("3aff26ed")) == "ANDROID-SPARSE"
     assert detect(b"070702") == "CPIO-NEWC"
-    assert detect(b"\\x1f\\x8b") == "GZIP"
-    assert detect(b"\\x04\\x22\\x4d\\x18") == "LZ4-FRAME"
-    assert detect(b"\\xfd7zXZ\\x00") == "XZ"
-    assert detect(b"\\x28\\xb5\\x2f\\xfd") == "ZSTD"
+    assert detect(bytes.fromhex("1f8b")) == "GZIP"
+    assert detect(bytes.fromhex("04224d18")) == "LZ4-FRAME"
+    assert detect(bytes.fromhex("fd377a585a00")) == "XZ"
+    assert detect(bytes.fromhex("28b52ffd")) == "ZSTD"
     assert detect(b"not-an-image") == "UNKNOWN"
     assert not safe_member("../escape") and not safe_member("/absolute") and safe_member("etc/init.rc")
 
