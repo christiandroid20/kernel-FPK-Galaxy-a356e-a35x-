@@ -220,6 +220,7 @@ def main():
               f"Archive size: {archive.stat().st_size:,}", f"Archive SHA-256: {source_hash}",
               f"unpack_bootimg: {version}", "Tool help: executed successfully", ""]
     image_rows, inventory, init_text, fstab_text, security_text, usb_text = [], [], [], [], [], []
+    module_files, module_indexes = [], []
     total_ramdisk = 0
     total_image_input = 0
     with zipfile.ZipFile(archive) as z:
@@ -299,6 +300,11 @@ def main():
                         entries=parse_cpio(payload)
                         for ent in entries:
                             inventory.append((target,rd.name,ent["name"],ent["kind"],ent["size"],"safe" if ent["safe"] else "rejected"))
+                            basename = PurePosixPath(ent["name"]).name.lower()
+                            if ent["kind"] == "file" and basename.endswith(".ko"):
+                                module_files.append((target, rd.name, ent["name"], ent["size"], ent["safe"]))
+                            if basename in ("modules.dep", "modules.alias", "modules.load", "modules.load.recovery", "modules.blocklist"):
+                                module_indexes.append((target, rd.name, ent["name"], ent["size"], ent["data"].decode("utf-8", "replace") if ent["safe"] else "UNSAFE PATH — content omitted"))
                             if any(k in ent["name"].lower() for k in SECURITY):
                                 security_text.append("RAMDISK COMPONENT: %s/%s/%s (%s, %s bytes)" % (target, rd.name, ent["name"], ent["kind"], ent["size"]))
                             if any(k in ent["name"].lower() for k in USB):
@@ -340,6 +346,26 @@ def main():
     (out/"security-dependencies.txt").write_text("Security-related ramdisk evidence only; declarations are not proof of service availability.\n"+"\n".join(security_text)+"\n",encoding="utf-8")
     (out/"usb-host-audit.txt").write_text("USB/Type-C/role evidence in ramdisk text:\n"+"\n".join(usb_text)+"\n\nUSB gadget/ADB is distinct from host/OTG. Ramdisk text alone cannot prove host functionality.\n",encoding="utf-8")
     (out/"kernel-config-audit.txt").write_text(read_kernel_configs(Path(args.repo_root))+"\n",encoding="utf-8")
+    module_lines = [
+        "RAMDISK MODULE INVENTORY",
+        "Modules are inventoried from CPIO paths; successful load, ABI compatibility and runtime operation are not proven.",
+        "",
+        f"Module files found: {len(module_files)}",
+    ]
+    for image_name, ramdisk_name, path, size, safe in module_files:
+        module_lines.append(f"MODULE: {image_name}/{ramdisk_name}/{path} | bytes={size} | path_safety={'safe' if safe else 'rejected'}")
+    module_lines += ["", f"Module index/config files found: {len(module_indexes)}"]
+    for image_name, ramdisk_name, path, size, body in module_indexes:
+        module_lines.append(f"\\n### {image_name}/{ramdisk_name}/{path} ({size} bytes)\\n{body[:TEXT_LIMIT]}")
+    module_lines += [
+        "",
+        "Interpretation limits:",
+        "- modules.dep and modules.alias describe declared dependencies/aliases, not successful insmod/modprobe.",
+        "- modules.load* describes requested load lists, not proof that every listed module exists or loads.",
+        "- No vermagic or kernel ABI match is claimed without matching target kernel build metadata.",
+        "- Repository kernel configuration remains separate from modules packaged in firmware ramdisks.",
+    ]
+    (out/"ramdisk-module-audit.txt").write_text("\\n".join(module_lines)+"\\n", encoding="utf-8")
     with (out/"SHA256.txt").open("w") as f:
         f.write(f"{source_hash}  Resources.zip\n")
         for r in image_rows:
@@ -353,7 +379,7 @@ def main():
     for r in image_rows:
         report.append(f"- {r.get('name')}: {r.get('status','inspected')}; magic={r.get('magic','?')}; header={r.get('header_version','?')}; ramdisk={r.get('ramdisk_present','?')}; errors={r.get('errors','')}")
     report += ["", "## Ramdisk inventory", f"Entries inventoried: {len(inventory)}",
-               f"Total ramdisk bytes processed: {total_ramdisk:,}", "",
+               f"Total ramdisk bytes processed: {total_ramdisk:,}", f"Kernel module files inventoried in ramdisks: {len(module_files)}", f"Module index/config files inventoried: {len(module_indexes)}", "",
                "## Evidence boundaries",
                "- Only exact ZIP members are analyzed; missing/duplicate members are reported, not guessed.",
                "- AOSP unpack_bootimg is pinned to the immutable Android 15 commit listed in TOOLCHAIN-INFO.txt.",
