@@ -15,7 +15,7 @@ USB = ("usb", "typec", "role", "gadget", "otg", "dwc", "ssusb", "phy")
 KERNEL_KEYS = ("CONFIG_F2FS_FS", "CONFIG_FS_ENCRYPTION", "CONFIG_BLK_INLINE_ENCRYPTION",
                "CONFIG_DM_CRYPT", "CONFIG_EXT4_FS", "CONFIG_EROFS_FS", "CONFIG_USB",
                "CONFIG_USB_DWC3", "CONFIG_USB_CONFIGFS", "CONFIG_USB_ROLE_SWITCH",
-               "CONFIG_TYPEC", "CONFIG_TZDEV")
+               "CONFIG_TYPEC", "CONFIG_TZDEV", "CONFIG_CC_VERSION_TEXT", "CONFIG_GCC_VERSION", "CONFIG_CLANG_VERSION")
 
 def sha256(path):
     h = hashlib.sha256()
@@ -180,6 +180,9 @@ def read_kernel_configs(repo_root):
                     vals = [x for x in txt.splitlines() if x.startswith(key+"=") or x == "# "+key+" is not set"]
                     lines.extend("  "+x for x in vals[:2])
             except OSError: pass
+        if p.name in ("kernel.release", "UTS_VERSION"):
+            try: lines.append("  value: " + p.read_text(errors="replace").strip()[:500])
+            except OSError: pass
         if p.suffix == ".ko":
             try:
                 q = subprocess.run(["modinfo", "-F", "vermagic", str(p)], capture_output=True, text=True, timeout=10)
@@ -299,7 +302,7 @@ def main():
                                 usb_text.append("RAMDISK COMPONENT: %s/%s/%s (%s, %s bytes)" % (target, rd.name, ent["name"], ent["kind"], ent["size"]))
                             if not ent["safe"]: continue
                             body=ent["data"]
-                            if body and INTERESTING.search(ent["name"]):
+                            normalized_name = str(PurePosixPath(ent["name"]))\n                            if body and INTERESTING.search(normalized_name):
                                 decoded=body.decode("utf-8","replace")
                                 init_text.append(f"\n### {target}/{rd.name}/{ent['name']}\n{decoded[:TEXT_LIMIT]}")
                                 low=ent["name"].lower()
