@@ -52,7 +52,7 @@ def main():
  for i in images:
   if i.file_size>5*1024**3:report.append(f"{i.filename}: skipped >5GiB");continue
   p=idir/Path(i.filename).name
-  with z.open(i) as src,p.open("wb") as dst:shutil.copyfileobj(src,dst,4*1024*1024)
+  with zipfile.ZipFile(zpath) as z2, z2.open(i) as src, p.open("wb") as dst:shutil.copyfileobj(src,dst,4*1024*1024)
   k="LZ4" if p.name.lower().endswith(".lz4") else kind(p)
   if k=="LZ4":
    d=idir/(p.stem+".raw")
