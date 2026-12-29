@@ -81,6 +81,8 @@ jobs:
           set -euo pipefail
           python3 tools/fpk_recovery_step3.py "$RUNNER_TEMP/fpk-input/Resources.zip" --out "$RUNNER_TEMP/fpk-step3-test" --unpack-tool "$RUNNER_TEMP/fpk-toolchain/unpack_bootimg.py" --self-test
       - name: Run third-pass boot image and ramdisk audit
+        env:
+          EXPECTED_SHA256: ${{ inputs.expected_sha256 || '129b828b951977d20fe5c761bab8a717c632735aa38301c27e22759e28d367db' }}
         run: |
           set -euo pipefail
           python3 tools/fpk_recovery_step3.py "$RUNNER_TEMP/fpk-input/Resources.zip" \
@@ -88,9 +90,9 @@ jobs:
             --unpack-tool "$RUNNER_TEMP/fpk-toolchain/unpack_bootimg.py" \
             --repo-root "$GITHUB_WORKSPACE" \
             --step2-configs "$RUNNER_TEMP/fpk-recovery-step2/selected-configs-step2.txt" \
-            --expected-sha256 "129b828b951977d20fe5c761bab8a717c632735aa38301c27e22759e28d367db"
+            --expected-sha256 "$EXPECTED_SHA256"
           rm -rf "$RUNNER_TEMP/fpk-recovery-step3/_scratch"
-          cp "$RUNNER_TEMP/fpk-toolchain/TOOLCHAIN-INFO.txt" "$RUNNER_TEMP/fpk-recovery-step3/TOOLCHAIN-INFO.txt"
+          cat "$RUNNER_TEMP/fpk-toolchain/TOOLCHAIN-INFO.txt" >> "$RUNNER_TEMP/fpk-recovery-step3/TOOLCHAIN-INFO.txt"
       - name: Publish audit reports
         uses: actions/upload-artifact@v4
         with:
