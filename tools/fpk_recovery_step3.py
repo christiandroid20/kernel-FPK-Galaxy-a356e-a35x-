@@ -356,7 +356,7 @@ def main():
         module_lines.append(f"MODULE: {image_name}/{ramdisk_name}/{path} | bytes={size} | path_safety={'safe' if safe else 'rejected'}")
     module_lines += ["", f"Module index/config files found: {len(module_indexes)}"]
     for image_name, ramdisk_name, path, size, body in module_indexes:
-        module_lines.append(f"\\n### {image_name}/{ramdisk_name}/{path} ({size} bytes)\\n{body[:TEXT_LIMIT]}")
+        module_lines.append(f"\n### {image_name}/{ramdisk_name}/{path} ({size} bytes)\n{body[:TEXT_LIMIT]}")
     module_lines += [
         "",
         "Interpretation limits:",
@@ -365,7 +365,7 @@ def main():
         "- No vermagic or kernel ABI match is claimed without matching target kernel build metadata.",
         "- Repository kernel configuration remains separate from modules packaged in firmware ramdisks.",
     ]
-    (out/"ramdisk-module-audit.txt").write_text("\\n".join(module_lines)+"\\n", encoding="utf-8")
+    (out/"ramdisk-module-audit.txt").write_text("\n".join(module_lines)+"\n", encoding="utf-8")
     with (out/"SHA256.txt").open("w") as f:
         f.write(f"{source_hash}  Resources.zip\n")
         for r in image_rows:
