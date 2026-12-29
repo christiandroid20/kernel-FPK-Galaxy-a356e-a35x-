@@ -41,6 +41,11 @@ jobs:
         run: |
           set -euo pipefail
           python3 tools/fpk_recovery_analyzer.py "$RUNNER_TEMP/fpk-input/Resources.zip" --out "$RUNNER_TEMP/fpk-recovery-audit"
+      - name: Run second-pass Samsung image inspection
+        run: |
+          set -euo pipefail
+          python3 tools/fpk_recovery_step2.py "$RUNNER_TEMP/fpk-input/Resources.zip" --out "$RUNNER_TEMP/fpk-recovery-step2" --max-decompressed-gib 8
+          rm -rf "$RUNNER_TEMP/fpk-recovery-step2/_scratch"
       - name: Publish audit reports
         uses: actions/upload-artifact@v4
         with:
@@ -49,7 +54,9 @@ jobs:
             ${{ runner.temp }}/fpk-recovery-audit/REPORT.md
             ${{ runner.temp }}/fpk-recovery-audit/inventory.csv
             ${{ runner.temp }}/fpk-recovery-audit/selected-configs.txt
-            ${{ runner.temp }}/fpk-recovery-audit/image-inspection/
             ${{ runner.temp }}/fpk-input/SHA256.txt
+            ${{ runner.temp }}/fpk-recovery-step2/REPORT-step2.md
+            ${{ runner.temp }}/fpk-recovery-step2/inventory-step2.csv
+            ${{ runner.temp }}/fpk-recovery-step2/selected-configs-step2.txt
           if-no-files-found: error
           retention-days: 14
