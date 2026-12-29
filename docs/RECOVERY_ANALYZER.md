@@ -2,15 +2,22 @@
 
 ## Ejecución
 1. Abre **Actions → FPK Recovery Analyzer → Run workflow**.
-2. Deja la URL predeterminada de Resources.zip.
-3. Ejecuta el workflow. El ZIP se descarga en el runner; no se añade al repositorio.
-4. Descarga el artifact fpk-recovery-audit-*.
+2. Deja la URL predeterminada de `Resources.zip`.
+3. Ejecuta el workflow y espera a que terminen las dos pasadas.
+4. Descarga el artifact `fpk-recovery-audit-*`.
 
-## Salidas
-- REPORT.md: resumen de particiones y formatos detectados.
-- inventory.csv: ruta, tamaño y clasificación de cada entrada.
-- selected-configs.txt: candidatos fstab, init, VINTF, cifrado, KeyMint, Gatekeeper, TEEGRIS y USB.
-- image-inspection/: imágenes candidatas y árboles EXT4/EROFS extraídos cuando sea posible.
+## Paso 1 — inventario inicial
+- `REPORT.md`: resumen del ZIP, candidatos de partición y primera detección de formatos.
+- `inventory.csv`: rutas, tamaños y clasificación de entradas.
+- `selected-configs.txt`: candidatos de configuración identificados por nombre.
+
+## Paso 2 — inspección Samsung
+- `REPORT-step2.md`: formatos detectados después de descomprimir LZ4 y resumen de componentes.
+- `inventory-step2.csv`: inventario de entradas y contenedores internos.
+- `selected-configs-step2.txt`: textos recuperados de archivos ZIP/TAR internos que coinciden con fstab, init, VINTF, cifrado, KeyMint, Gatekeeper, TEEGRIS, USB/OTG y recovery.
+- `SHA256.txt`: huella del archivo fuente.
+
+El paso 2 reconoce imágenes Android boot, sparse, EXT4, EROFS y F2FS, además de contenedores ZIP/TAR. Los archivos binarios descomprimidos se mantienen temporalmente en el runner y se eliminan antes de publicar el artifact; el artifact contiene informes ligeros, no imágenes completas.
 
 ## Seguridad y límites
-El analizador no ejecuta contenido del ZIP, no toca el teléfono, no lee ni modifica /data y no genera imágenes flasheables. Las imágenes Android sparse y super.img requieren una fase posterior con simg2img/lpunpack. Los resultados son indicios para auditoría, no una validación de compatibilidad.
+El análisis es estático: no ejecuta binarios ni scripts del firmware, no accede al teléfono, no toca `/data`, no manipula credenciales ni claves, y no flashea ni construye recovery. Detectar una partición o servicio no demuestra que sea compatible. La interpretación de cifrado Samsung, ODE, KeyMint/Gatekeeper y TEEGRIS requiere correlacionar los hallazgos de kernel, ramdisk, vendor y servicios de usuario.
