@@ -41,6 +41,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 tools/fpk_recovery_analyzer.py "$RUNNER_TEMP/fpk-input/Resources.zip" --out "$RUNNER_TEMP/fpk-recovery-audit"
+          rm -rf "$RUNNER_TEMP/fpk-recovery-audit/image-inspection"
       - name: Run second-pass Samsung image inspection
         run: |
           set -euo pipefail
