@@ -28,14 +28,52 @@ def safe_member(name):
     p = PurePosixPath(name)
     return not p.is_absolute() and not any(x in ("..", "") for x in p.parts)
 
+def copy_stream_limited(src, dst, limit):
+    total = 0
+    while True:
+        block = src.read(1024 * 1024)
+        if not block: break
+        total += len(block)
+        if total > limit: raise RuntimeError("stream exceeds configured size limit")
+        dst.write(block)
+    return total
+
+def command_to_file_limited(command, dst, limit, timeout=300):
+    proc = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    total = 0
+    try:
+        with dst.open("wb") as out:
+            while True:
+                block = proc.stdout.read(1024 * 1024)
+                if not block: break
+                total += len(block)
+                if total > limit:
+                    proc.kill()
+                    raise RuntimeError("decompressed output exceeds configured size limit")
+                out.write(block)
+        code = proc.wait(timeout=timeout)
+        if code:
+            raise RuntimeError("decompressor exited with status %d" % code)
+    except Exception:
+        proc.kill()
+        proc.wait()
+        raise
+    return dst
+
+def stream_read_limited(reader, limit):
+    chunks, total = [], 0
+    while True:
+        block = reader.read(1024 * 1024)
+        if not block: break
+        total += len(block)
+        if total > limit: raise RuntimeError("decompressed ramdisk exceeds configured size limit")
+        chunks.append(block)
+    return b"".join(chunks)
+
 def decompress_lz4(src, dst):
     if not shutil.which("lz4"):
         raise RuntimeError("lz4 CLI is not installed")
-    p = subprocess.run(["lz4", "-q", "-d", str(src), str(dst)], capture_output=True, text=True, timeout=300)
-    if p.returncode or not dst.exists():
-        raise RuntimeError((p.stderr or p.stdout or "lz4 failed")[:500])
-    if dst.stat().st_size > MAX_IMAGE:
-        raise RuntimeError("decompressed image exceeds limit")
+    command_to_file_limited(["lz4", "-q", "-d", "-c", str(src)], dst, MAX_IMAGE)
     return dst
 
 def detect(data):
@@ -53,26 +91,28 @@ def detect(data):
     return "UNKNOWN"
 
 def decompress_ramdisk(src, work):
-    data = src.read_bytes()
-    kind = detect(data[:16])
-    if kind == "CPIO-NEWC": return data, kind
+    if src.stat().st_size > MAX_RAMDISK:
+        raise RuntimeError("compressed ramdisk exceeds configured size limit")
+    with src.open("rb") as f:
+        kind = detect(f.read(16))
+    if kind == "CPIO-NEWC":
+        return src.read_bytes(), kind
     out = work / (src.name + ".unpacked")
-    if kind == "GZIP": payload = gzip.decompress(data)
-    elif kind == "XZ": payload = lzma.decompress(data)
-    elif kind == "LZMA-ALONE": payload = lzma.decompress(data, format=lzma.FORMAT_ALONE)
+    if kind == "GZIP":
+        with gzip.open(src, "rb") as f: payload = stream_read_limited(f, MAX_RAMDISK)
+    elif kind in ("XZ", "LZMA-ALONE"):
+        with lzma.open(src, "rb", format=lzma.FORMAT_AUTO) as f:
+            payload = stream_read_limited(f, MAX_RAMDISK)
     elif kind in ("LZ4-FRAME", "LZ4-LEGACY"):
         if not shutil.which("lz4"): raise RuntimeError("lz4 CLI missing")
-        p = subprocess.run(["lz4", "-q", "-d", str(src), str(out)], capture_output=True, text=True, timeout=300)
-        if p.returncode: raise RuntimeError((p.stderr or p.stdout)[:300])
+        command_to_file_limited(["lz4", "-q", "-d", "-c", str(src)], out, MAX_RAMDISK)
         payload = out.read_bytes()
     elif kind == "ZSTD":
         if not shutil.which("zstd"): raise RuntimeError("zstd CLI missing")
-        p = subprocess.run(["zstd", "-q", "-d", "-c", str(src)], capture_output=True, timeout=300)
-        if p.returncode: raise RuntimeError(p.stderr.decode("utf-8","replace")[:300])
-        payload = p.stdout
+        command_to_file_limited(["zstd", "-q", "-d", "-c", str(src)], out, MAX_RAMDISK)
+        payload = out.read_bytes()
     else:
         raise RuntimeError("ramdisk compression not identified: " + kind)
-    if len(payload) > MAX_RAMDISK: raise RuntimeError("ramdisk decompressed size exceeds limit")
     return payload, kind
 
 def parse_cpio(blob):
@@ -178,9 +218,9 @@ def main():
               f"unpack_bootimg: {version}", "Tool help: executed successfully", ""]
     image_rows, inventory, init_text, fstab_text, security_text, usb_text = [], [], [], [], [], []
     total_ramdisk = 0
+    total_image_input = 0
     with zipfile.ZipFile(archive) as z:
-        bad = z.testzip()
-        if bad: raise SystemExit("Corrupt ZIP member: "+bad)
+        if len(z.infolist()) > MAX_ENTRIES: raise SystemExit("ZIP entry-count limit exceeded")
         index = {}
         for info in z.infolist():
             if info.is_dir(): continue
@@ -195,11 +235,11 @@ def main():
                 report.append(f"{target}: {'missing' if not matches else 'duplicate entries; skipped'}")
                 continue
             info = matches[0]
-            if not safe_member(info.filename) or info.file_size > MAX_IMAGE:
+            if not safe_member(info.filename) or info.file_size > MAX_IMAGE or info.compress_size > MAX_IMAGE:
                 image_rows.append({"name":target,"status":"UNSAFE_OR_OVERSIZE","zip_path":info.filename})
                 continue
             raw_lz4 = scratch/(target+".lz4")
-            with z.open(info) as src, raw_lz4.open("wb") as dst: shutil.copyfileobj(src,dst,1024*1024)
+            with z.open(info) as src, raw_lz4.open("wb") as dst:\n                copied = copy_stream_limited(src, dst, MAX_IMAGE)\n            total_image_input += copied\n            if total_image_input > 4 * MAX_IMAGE: raise SystemExit("aggregate image input limit exceeded")
             image = scratch/(target.removesuffix(".lz4"))
             try:
                 decompress_lz4(raw_lz4,image)
