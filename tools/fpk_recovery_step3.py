@@ -302,7 +302,8 @@ def main():
                                 usb_text.append("RAMDISK COMPONENT: %s/%s/%s (%s, %s bytes)" % (target, rd.name, ent["name"], ent["kind"], ent["size"]))
                             if not ent["safe"]: continue
                             body=ent["data"]
-                            normalized_name = str(PurePosixPath(ent["name"]))\n                            if body and INTERESTING.search(normalized_name):
+                            normalized_name = str(PurePosixPath(ent["name"]))
+                            if body and INTERESTING.search(normalized_name):
                                 decoded=body.decode("utf-8","replace")
                                 init_text.append(f"\n### {target}/{rd.name}/{ent['name']}\n{decoded[:TEXT_LIMIT]}")
                                 low=ent["name"].lower()
