@@ -32,7 +32,7 @@ def magic(path):
     if b.startswith(b"AVB0"): return "AVB-METADATA"
     if b.startswith(b"\x7fELF"): return "ELF"
     if b.startswith(b"070701") or b.startswith(b"070702"): return "CPIO-NEWC"
-    if b.startswith(b"ustar"): return "TAR"
+    if tarfile.is_tarfile(path): return "TAR"
     return "UNKNOWN"
 
 def interesting(name):
