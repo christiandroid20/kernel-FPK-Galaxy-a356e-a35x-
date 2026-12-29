@@ -76,6 +76,10 @@ jobs:
           set -euo pipefail
           python3 tools/fpk_recovery_step2.py "$RUNNER_TEMP/fpk-input/Resources.zip" --out "$RUNNER_TEMP/fpk-recovery-step2" --max-decompressed-gib 8
           rm -rf "$RUNNER_TEMP/fpk-recovery-step2/_scratch"
+      - name: Compile Python analyzers
+        run: |
+          set -euo pipefail
+          python3 -m py_compile tools/fpk_recovery_analyzer.py tools/fpk_recovery_step2.py tools/fpk_recovery_step3.py
       - name: Test Step 3 parsers
         run: |
           set -euo pipefail
