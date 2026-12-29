@@ -39,7 +39,7 @@ def copy_stream_limited(src, dst, limit):
     return total
 
 def command_to_file_limited(command, dst, limit, timeout=300):
-    proc = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    proc = subprocess.Popen(["timeout", str(timeout) + "s"] + command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
     total = 0
     try:
         with dst.open("wb") as out:
@@ -374,6 +374,19 @@ def test_cpio():
     blob+=b"\0"*((-len(blob))%4)
     rows=parse_cpio(blob)
     assert len(rows)==1 and rows[0]["name"]=="init.rc" and rows[0]["data"]==data
+    crc_blob = blob.replace(b"070701", b"070702")
+    crc_rows = parse_cpio(crc_blob)
+    assert len(crc_rows) == 1 and crc_rows[0]["name"] == "init.rc"
+    assert detect(b"ANDROID!") == "ANDROID!"
+    assert detect(b"VNDRBOOT") == "VNDRBOOT"
+    assert detect(b"AVB0") == "AVB0"
+    assert detect(bytes.fromhex("3aff26ed")) == "ANDROID-SPARSE"
+    assert detect(b"070702") == "CPIO-NEWC"
+    assert detect(b"\\x1f\\x8b") == "GZIP"
+    assert detect(b"\\x04\\x22\\x4d\\x18") == "LZ4-FRAME"
+    assert detect(b"\\xfd7zXZ\\x00") == "XZ"
+    assert detect(b"\\x28\\xb5\\x2f\\xfd") == "ZSTD"
+    assert detect(b"not-an-image") == "UNKNOWN"
     assert not safe_member("../escape") and not safe_member("/absolute") and safe_member("etc/init.rc")
 
 if __name__ == "__main__":
