@@ -277,7 +277,7 @@ def main():
                                    ("vendor_ramdisk_table_size","vendor_ramdisk_table_size"),
                                    ("vendor_bootconfig_size","bootconfig_size")):
                     if key in meta: row[field]=meta[key]
-                if "vendor_ramdisk_table" in p.stdout:
+                if "vendor ramdisk table:" in p.stdout:
                     row["vendor_ramdisk_entry_count"]=str(len(re.findall(r"vendor_ramdisk\d+:",p.stdout)))
                 files = list(unpack_dir.iterdir())
                 kernels = [x for x in files if x.name == "kernel"]
