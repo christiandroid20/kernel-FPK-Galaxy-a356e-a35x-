@@ -239,7 +239,10 @@ def main():
                 image_rows.append({"name":target,"status":"UNSAFE_OR_OVERSIZE","zip_path":info.filename})
                 continue
             raw_lz4 = scratch/(target+".lz4")
-            with z.open(info) as src, raw_lz4.open("wb") as dst:\n                copied = copy_stream_limited(src, dst, MAX_IMAGE)\n            total_image_input += copied\n            if total_image_input > 4 * MAX_IMAGE: raise SystemExit("aggregate image input limit exceeded")
+            with z.open(info) as src, raw_lz4.open("wb") as dst:
+                copied = copy_stream_limited(src, dst, MAX_IMAGE)
+            total_image_input += copied
+            if total_image_input > 4 * MAX_IMAGE: raise SystemExit("aggregate image input limit exceeded")
             image = scratch/(target.removesuffix(".lz4"))
             try:
                 decompress_lz4(raw_lz4,image)
