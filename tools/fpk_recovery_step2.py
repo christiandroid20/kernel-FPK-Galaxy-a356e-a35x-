@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Second-pass, read-only inspection of Samsung firmware Resources.zip."""
-import argparse, csv, hashlib, io, lzma, os, re, shutil, subprocess, tarfile, zipfile
+import argparse, csv, hashlib, os, re, shutil, subprocess, tarfile, zipfile
 from pathlib import Path, PurePosixPath
 
 KEYS = ("fstab", "vintf", "manifest", "keymint", "keymaster", "gatekeeper",
@@ -49,10 +49,10 @@ def add_text(name, data, found):
     if text.strip():
         found.append((name, text[:60000]))
 
-def scan_zip_bytes(data, label, found, inventory, depth=0):
+def scan_zip_path(path, label, found, inventory, depth=0):
     if depth > 2: return
     try:
-        with zipfile.ZipFile(io.BytesIO(data)) as z:
+        with zipfile.ZipFile(path) as z:
             for idx, info in enumerate(z.infolist()):
                 if idx >= MAX_NESTED_FILES: break
                 if info.is_dir(): continue
@@ -110,7 +110,7 @@ def main():
                             report.append("Límite de descompresión alcanzado; resto omitido.")
                             break
                         if kind == "ZIP":
-                            scan_zip_bytes(temp.read_bytes(), name, findings, inventory)
+                            scan_zip_path(temp, name, findings, inventory)
                         elif kind == "TAR":
                             try:
                                 with tarfile.open(temp, "r:*") as t:
