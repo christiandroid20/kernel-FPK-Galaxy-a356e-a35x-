@@ -278,7 +278,15 @@ def main():
     with (out/"ramdisk-inventory.csv").open("w",newline="",encoding="utf-8") as f:
         w=csv.writer(f);w.writerow(("image","ramdisk","path","type","size","path_safety"));w.writerows(inventory)
     (out/"ramdisk-init-files.txt").write_text("\n".join(init_text) or "No matching init/config files found or ramdisks unavailable.\n",encoding="utf-8")
-    (out/"ramdisk-fstab-comparison.txt").write_text("Fstab files actually present in extracted ramdisks:\n"+"\n".join(fstab_text)+"\n\nCompare with firmware fstab.s5e8835 from Step 2; absence is not proof of unsupported mount.\n",encoding="utf-8")
+    source_fstab = "Step 2 source fstab not supplied."
+    if args.step2_configs and Path(args.step2_configs).is_file():
+        all_text = Path(args.step2_configs).read_text(errors="replace")
+        blocks = re.split(r"\\n={10,}\\nFILE: ", all_text)
+        for block in blocks:
+            if "fstab.s5e8835" in block:
+                source_fstab = block[:TEXT_LIMIT]
+                break
+    (out/"ramdisk-fstab-comparison.txt").write_text("ORIGINAL FIRMWARE FSTAB (Step 2):\\n"+source_fstab+"\\n\\nFSTAB FILES ACTUALLY PRESENT IN EXTRACTED RAMDISKS:\\n"+"\\n".join(fstab_text)+"\\n\\nCompare flags manually; absence is not proof of unsupported mount.\\n",encoding="utf-8")
     (out/"security-dependencies.txt").write_text("Security-related ramdisk evidence only; declarations are not proof of service availability.\n"+"\n".join(security_text)+"\n",encoding="utf-8")
     (out/"usb-host-audit.txt").write_text("USB/Type-C/role evidence in ramdisk text:\n"+"\n".join(usb_text)+"\n\nUSB gadget/ADB is distinct from host/OTG. Ramdisk text alone cannot prove host functionality.\n",encoding="utf-8")
     (out/"kernel-config-audit.txt").write_text(read_kernel_configs(Path(args.repo_root))+"\n",encoding="utf-8")
