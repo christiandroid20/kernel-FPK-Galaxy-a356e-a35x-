@@ -9,7 +9,7 @@ MAX_RAMDISK = 1024**3
 MAX_TOTAL = 4 * 1024**3
 MAX_ENTRIES = 100000
 TEXT_LIMIT = 2 * 1024 * 1024
-INTERESTING = re.compile(r"(^|/)(init(?:\\.[^/]*)?\\.rc|init|ueventd(?:\\.[^/]*)?\\.rc|fstab[^/]*|recovery\\.fstab|default\\.prop|prop\\.default|recovery\\.prop|.*\\.rc)$", re.I)
+INTERESTING = re.compile(r"(^|/)(init(?:\.[^/]*)?\.rc|init|ueventd(?:\.[^/]*)?\.rc|fstab[^/]*|recovery\.fstab|default\.prop|prop\.default|recovery\.prop|.*\.rc)$", re.I)
 SECURITY = ("keymint", "keymaster", "gatekeeper", "teegris", "tzdev", "fkeymaster", "vaultkeeper", "vold", "keystore2", "fscrypt", "metadata")
 USB = ("usb", "typec", "role", "gadget", "otg", "dwc", "ssusb", "phy")
 KERNEL_KEYS = ("CONFIG_F2FS_FS", "CONFIG_FS_ENCRYPTION", "CONFIG_BLK_INLINE_ENCRYPTION",
@@ -44,12 +44,12 @@ def detect(data):
     if data.startswith(b"AVB0"): return "AVB0"
     if data[:4] == bytes.fromhex("3aff26ed"): return "ANDROID-SPARSE"
     if data.startswith((b"070701", b"070702")): return "CPIO-NEWC"
-    if data.startswith(b"\\x1f\\x8b"): return "GZIP"
-    if data.startswith(b"\\x04\\x22\\x4d\\x18"): return "LZ4-FRAME"
-    if data.startswith(b"\\x02\\x21\\x4c\\x18"): return "LZ4-LEGACY"
-    if data.startswith(b"\\xfd7zXZ\\x00"): return "XZ"
-    if data.startswith(b"\\x28\\xb5\\x2f\\xfd"): return "ZSTD"
-    if data.startswith(b"\\x5d\\x00"): return "LZMA-ALONE"
+    if data.startswith(b"\x1f\x8b"): return "GZIP"
+    if data.startswith(b"\x04\x22\x4d\x18"): return "LZ4-FRAME"
+    if data.startswith(b"\x02\x21\x4c\x18"): return "LZ4-LEGACY"
+    if data.startswith(b"\xfd7zXZ\x00"): return "XZ"
+    if data.startswith(b"\x28\xb5\x2f\xfd"): return "ZSTD"
+    if data.startswith(b"\x5d\x00"): return "LZMA-ALONE"
     return "UNKNOWN"
 
 def decompress_ramdisk(src, work):
@@ -82,7 +82,7 @@ def parse_cpio(blob):
         magic = blob[pos:pos+6]
         if magic not in (b"070701", b"070702"):
             # Permit zero padding between concatenated archive members.
-            if blob[pos:pos+512].strip(b"\\0"):
+            if blob[pos:pos+512].strip(b"\0"):
                 raise ValueError("unexpected bytes at CPIO offset %d" % pos)
             break
         fields = []
@@ -97,7 +97,7 @@ def parse_cpio(blob):
         name_end = name_start + namesize
         if name_end > len(blob): raise ValueError("truncated CPIO filename")
         name_raw = blob[name_start:name_end]
-        if name_raw[-1:] != b"\\0": raise ValueError("unterminated CPIO filename")
+        if name_raw[-1:] != b"\0": raise ValueError("unterminated CPIO filename")
         name = name_raw[:-1].decode("utf-8", "replace")
         data_start = (name_end + 3) & ~3
         data_end = data_start + filesize
@@ -199,11 +199,11 @@ def main():
                 continue
             raw_lz4 = scratch/(target+".lz4")
             with z.open(info) as src, raw_lz4.open("wb") as dst: shutil.copyfileobj(src,dst,1024*1024)
-            image = scratch/(target[:-4]+".img")
+            image = scratch/(target.removesuffix(".lz4"))
             try:
                 decompress_lz4(raw_lz4,image)
                 image_hash = sha256(image)
-                magic = detect(image.read_bytes()[:16])
+                with image.open("rb") as image_stream: magic = detect(image_stream.read(16))
                 row = {"name":target,"zip_path":info.filename,"compressed_bytes":info.file_size,
                        "image_bytes":image.stat().st_size,"sha256_uncompressed":image_hash,"magic":magic,
                        "header_version":"","page_size":"","kernel_size":"","ramdisk_size":"",
@@ -226,15 +226,15 @@ def main():
                 meta=parse_info(p.stdout)
                 for key, field in (("boot_image_header_version","header_version"),("vendor_boot_image_header_version","header_version"),
                                    ("page_size","page_size"),("kernel_size","kernel_size"),("ramdisk_size","ramdisk_size"),
-                                   ("vendor_ramdisk_size","ramdisk_size"),("dtb_size","dtb_size"),
+                                   ("vendor_ramdisk_size","ramdisk_size"),("vendor_ramdisk_total_size","ramdisk_size"),("dtb_size","dtb_size"),
                                    ("vendor_ramdisk_table_size","vendor_ramdisk_table_size"),
                                    ("vendor_bootconfig_size","bootconfig_size")):
                     if key in meta: row[field]=meta[key]
                 if "vendor_ramdisk_table" in p.stdout:
-                    row["vendor_ramdisk_entry_count"]=str(p.stdout.count("vendor_ramdisk"))
+                    row["vendor_ramdisk_entry_count"]=str(len(re.findall(r"vendor_ramdisk\\d+:",p.stdout)))
                 files = list(unpack_dir.iterdir())
                 kernels = [x for x in files if x.name == "kernel"]
-                ramdisks = [x for x in files if x.name == "ramdisk" or x.name == "vendor_ramdisk" or re.fullmatch(r"vendor_ramdisk\\d+",x.name)]
+                ramdisks = [x for x in files if x.name == "ramdisk" or x.name == "vendor_ramdisk" or re.fullmatch(r"vendor_ramdisk\d+",x.name)]
                 dtbs = [x for x in files if x.name == "dtb"]
                 row["kernel_present"]="yes" if kernels else "no"
                 row["ramdisk_present"]="yes" if ramdisks else "no"
@@ -304,17 +304,17 @@ def main():
     print("\n".join(report))
 
 def test_cpio():
-    name=b"init.rc\\0"; data=b"on early-init\\n"
+    name=b"init.rc\0"; data=b"on early-init\n"
     fields=[1,0o100644,0,0,1,0,len(data),0,0,0,0,len(name),0]
     hdr=b"070701"+b"".join(f"{x:08x}".encode() for x in fields)
     blob=hdr+name
-    blob+=b"\\0"*((-len(blob))%4)
+    blob+=b"\0"*((-len(blob))%4)
     blob+=data
-    blob+=b"\\0"*((-len(blob))%4)
-    trailer=b"TRAILER!!!\\0"; tf=[0]*13;tf[11]=len(trailer)
+    blob+=b"\0"*((-len(blob))%4)
+    trailer=b"TRAILER!!!\0"; tf=[0]*13;tf[11]=len(trailer)
     th=b"070701"+b"".join(f"{x:08x}".encode() for x in tf)
     blob+=th+trailer
-    blob+=b"\\0"*((-len(blob))%4)
+    blob+=b"\0"*((-len(blob))%4)
     rows=parse_cpio(blob)
     assert len(rows)==1 and rows[0]["name"]=="init.rc" and rows[0]["data"]==data
     assert not safe_member("../escape") and not safe_member("/absolute") and safe_member("etc/init.rc")
