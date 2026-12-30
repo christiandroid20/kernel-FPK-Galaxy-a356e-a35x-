@@ -118,6 +118,51 @@ Esto hace que `android-14.1` sea la referencia de empaquetado más cercana al fi
 6. Mantener la autenticación y gestión de claves dentro de las interfaces legítimas del sistema; no extraer claves protegidas ni modificar userdata.
 7. No declarar descifrado, OTG ni arranque funcional sin evidencia específica.
 
+
+## 8A. Resultados nuevos del artefacto FPK Recovery Analyzer Step 3 — run #23
+
+Artefacto recibido: `fpk-recovery-audit-step3-23.zip`. El informe registra 1,081 entradas de ramdisk, 582 módulos y 582 registros ELF/modinfo.
+
+### Identidad ELF y vermagic
+
+Los 582 módulos inspeccionados informan:
+- `ELF64/AArch64/type-1`.
+- `modinfo=ok`.
+- `vermagic=5.15.153-android13-3-31153516 SMP preempt mod_unload modversions aarch64`.
+
+Esto es evidencia directa del identificador de release/ABI declarado por los módulos. La cadena `android13` no demuestra por sí sola que el sistema instalado sea Android 13: el firmware de referencia del sistema es Android 15, y el kernel puede conservar una etiqueta de release heredada. Para determinar la correspondencia exacta se necesita comparar contra la configuración y el árbol fuente del kernel.
+
+### Coincidencia exacta entre recovery y vendor ramdisk
+
+Se compararon los nombres y SHA-256 de los módulos:
+- Recovery ramdisk: 291 módulos.
+- Vendor ramdisk 01: 291 módulos.
+- Nombres comunes: 291.
+- SHA-256 idéntico para los 291 pares.
+- Sin módulos del mismo nombre con hash diferente.
+
+Esto demuestra que el conjunto de módulos empaquetado en ambos ramdisks es idéntico a nivel de bytes para los 291 nombres comparados. No demuestra que todos se carguen ni que sus dependencias estén satisfechas en runtime.
+
+### Módulos relevantes confirmados
+
+- `tzdev.ko`: 351,112 bytes; SHA-256 `22b88716156df06adb841cb236f859b6e69149dd9d9ed6c9f0b37141172a50ff`.
+- `ufs-exynos-core.ko`: 374,560 bytes; SHA-256 `adb425851ad714bf064d67a0342b4b8767217ad3e95442e12ccb4cd834c42334`.
+- `goodix_ts_berlin.ko`: 1,246,048 bytes; SHA-256 `6e3d5662bb125dfcd8a5c8abe345990c2968c9830ef5fa5ffa36dfb63be1212a`.
+- `xhci-exynos.ko`: 54,056 bytes; SHA-256 `5e7b6dcd2f310a424de0a416ea2abde72e1a07d08ec32bf3a804db6d6298e16a`.
+- `dwc3-exynos-usb.ko`: 176,208 bytes; SHA-256 `d8fe16798ec395166aa33d2d9f2770f9f155a938d6585535879745973a093feb`.
+
+### Qué no aparece en el inventario por nombre
+
+No se encontraron módulos separados llamados `f2fs`, `fscrypt`, `dm-crypt` o `keymint`. Esto no permite concluir que esas funciones falten: pueden estar integradas en el kernel o implementadas en otros componentes. La auditoría sigue sin incluir el `.config` exacto del kernel.
+
+### Estado actualizado de la evidencia
+
+1. Los módulos de recovery y vendor comparten exactamente el mismo conjunto de 291 binarios.
+2. El vermagic de todos los módulos coincide entre sí, pero aún falta contrastarlo con el release del kernel exacto y su `Module.symvers`.
+3. La presencia de `tzdev.ko` y módulos TUI confirma componentes de interfaz con el entorno seguro; no confirma que KeyMint ni la gestión de claves FBE estén disponibles en recovery.
+4. La configuración del fstab Vendor sigue siendo referencia de parámetros, no prueba de descifrado.
+5. No se extrajeron ni manipularon claves; la inspección es de metadatos públicos de módulos.
+
 ## 8. Evidencia que falta
 
 - Binarios ELF reales de los servicios y bibliotecas necesarios del firmware A356EXXU4BYDC.
