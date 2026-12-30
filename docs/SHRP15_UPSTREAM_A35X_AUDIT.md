@@ -235,3 +235,79 @@ Fuentes:
 - Firmware metadata for A356EXXU4BYDC: https://samfrew.com/download/Galaxy__A35__5G__/sy0y/MXO/A356EXXU4BYDC/A356EOWO4BYDC
 
 Esta aclaración reemplaza la interpretación provisional de la sección 8B: la diferencia Android 15 (system) / Android 13 (vendor base) no debe tratarse como una anomalía por sí sola.
+
+
+## 8D. Auditoría adicional de configuración Vendor preservada en Step 2 — run #26
+
+Artefacto recibido: `fpk-recovery-audit-step3-26.zip`. Se compararon los 19 miembros internos con el artefacto #24: los nombres y SHA-256 de todos los miembros coinciden. El ZIP #26 no aporta diferencias respecto al #24, pero la lectura dirigida de `selected-configs-step2.txt` permite documentar de forma más precisa varios archivos de configuración cuyo contenido sí está preservado en el informe Step 2.
+
+### 1. FBE y topología de almacenamiento
+
+El contenido de `vendor.zip.lz4!/etc/fstab.s5e8835` confirma:
+- `/data` sobre F2FS, con `inlinecrypt`.
+- `fileencryption=aes-256-xts:aes-256-cts:v2+inlinecrypt_optimized+wrappedkey_v0`.
+- `metadata_encryption=aes-256-xts:wrappedkey_v0`.
+- `keydirectory=/metadata/vold/metadata_encryption`.
+- `/metadata` sobre ext4 y marcado para primera etapa.
+- Particiones lógicas de sistema y vendor con alternativas de filesystem declaradas en fstab.
+- Dispositivos USB y SD/MMC declarados como almacenamiento administrado por vold.
+
+Este es contenido de configuración Vendor preservado textualmente, no una prueba de que recovery tenga los servicios, bibliotecas o permisos necesarios para montar /data. No se deben copiar las entradas completas al fstab de recovery sin adaptar y revisar el contexto de arranque.
+
+### 2. Servicios de seguridad declarados por Vendor
+
+Los archivos de init preservados contienen declaraciones explícitas:
+
+**KeyMint**
+- Archivo: `vendor.zip.lz4!/etc/init/android.hardware.security.keymint-service.rc`.
+- Servicio: `vendor.keymint-default`.
+- Ejecutable declarado: `/vendor/bin/hw/android.hardware.security.keymint-service`.
+- Clase: `early_hal`.
+- Usuario/grupo: `system`, grupo adicional `drmrpc`.
+- El mismo RC prepara `/data/vendor/keymaster` en `post-fs-data`.
+
+**Gatekeeper**
+- Archivo: `vendor.zip.lz4!/etc/init/android.hardware.gatekeeper@1.0-service.rc`.
+- Servicio: `vendor.gatekeeper-1-0`.
+- Ejecutable declarado: `/vendor/bin/hw/android.hardware.gatekeeper@1.0-service`.
+- Interfaz HIDL declarada: `android.hardware.gatekeeper@1.0::IGatekeeper/default`.
+- Prepara `/data/vendor/gatekeeper` en `post-fs-data`.
+
+**Samsung VaultKeeper**
+- Archivo: `vendor.zip.lz4!/etc/init/vaultkeeper_common.rc`.
+- Servicios declarados: `vaultkeeper` y `vaultkeeper_hal`.
+- Ejecutables declarados: `/vendor/bin/vaultkeeperd` y `/vendor/bin/vendor.samsung.hardware.security.vaultkeeper@2.0-service`.
+- Se inician en `late-fs`.
+
+El manifiesto VINTF Vendor también declara interfaces KeyMint y Gatekeeper, y el manifiesto específico de VaultKeeper declara `vendor.samsung.hardware.security.vaultkeeper/ISehVaultKeeper/default`.
+
+**Límite importante:** estas declaraciones demuestran que el firmware normal incluye configuración para esos servicios. No demuestran que los ejecutables y sus bibliotecas estén en el ramdisk recovery, que puedan arrancar en ese entorno, ni que recovery tenga integración funcional con la autenticación del dispositivo. La existencia de servicios en Vendor no autoriza a copiar ni ejecutar esos componentes en recovery sin un análisis de dependencias y compatibilidad.
+
+### 3. USB: separar Gadget de Host
+
+El contenido de `vendor.zip.lz4!/etc/init/init.s5e8835.usb.rc` crea funciones bajo `/config/usb_gadget/g1`, prepara FunctionFS para ADB/MTP/PTP y configura el UDC mediante la propiedad `sys.usb.controller`. Esto es evidencia de configuración USB Gadget (el teléfono actuando como dispositivo USB).
+
+El fstab también declara rutas USB administradas por vold, pero esa línea por sí sola no prueba que el controlador Host, la alimentación, Type-C y el montaje de almacenamiento externo estén funcionales en recovery. Se mantiene OTG como no validado hasta disponer de evidencia específica de runtime.
+
+### 4. Init de plataforma y dependencias
+
+El archivo `vendor.zip.lz4!/etc/init/init.s5e8835.rc` contiene acciones de plataforma, incluyendo llamadas a `/vendor/bin/modprobe` para módulos de Vendor DLKM y rutas de módulos Vendor. Esto refuerza que la inicialización normal depende de binarios y módulos que no pueden darse por presentes en el recovery solo porque aparezcan en el inventario del ramdisk.
+
+Para FPK se requiere una matriz de dependencias separada por contexto:
+- Primera etapa / init de recovery.
+- Servicios propios del recovery.
+- Módulos necesarios para pantalla, almacenamiento y entrada.
+- Servicios del sistema Android que no deben iniciarse en recovery por defecto.
+
+No importar íntegramente los RC de arranque normal al ramdisk recovery.
+
+### 5. Próxima fase de análisis estático
+
+Con los textos preservados ya se pueden definir objetivos concretos para la extracción real de Vendor:
+1. Localizar y verificar los ELF correspondientes a los ejecutables KeyMint, Gatekeeper y VaultKeeper declarados.
+2. Resolver sus dependencias dinámicas, bibliotecas, manifiestos y contextos SELinux.
+3. Comparar esos componentes con lo que realmente existe en recovery y con los servicios que recovery puede soportar.
+4. Auditar los scripts de carga de módulos y sus rutas sin ejecutarlos.
+5. Mantener fstab, servicios y binarios como capas independientes; la presencia de una declaración no sustituye la comprobación del payload.
+
+El contenido de Step 2 permite identificar los nombres y rutas que deben buscarse en el payload original, pero no sustituye a los archivos ELF que faltan. No se declara descifrado funcional ni se modifica userdata.
