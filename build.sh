@@ -360,6 +360,7 @@ for raw in order_file.read_text(encoding="utf-8").splitlines():
     rel = PurePosixPath(item)
     if rel.is_absolute() or ".." in rel.parts:
         raise SystemExit(f"ERROR: ruta insegura en modules.order: {item}")
+    normalized = rel.as_posix()
     module = root.joinpath(*rel.parts)
     if not module.is_file():
         raise SystemExit(f"ERROR: modules.order referencia un módulo ausente: {item}")
@@ -367,7 +368,7 @@ for raw in order_file.read_text(encoding="utf-8").splitlines():
     if name in names:
         raise SystemExit(f"ERROR: nombre de módulo duplicado; no se puede crear modules.load: {name}")
     names.add(name)
-    ordered.append((name, item))
+    ordered.append((name, normalized))
 
 actual = {
     p.relative_to(root).as_posix()
