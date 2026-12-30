@@ -9,6 +9,7 @@ MAX_RAMDISK = 1024**3
 MAX_TOTAL = 4 * 1024**3
 MAX_ENTRIES = 100000
 TEXT_LIMIT = 2 * 1024 * 1024
+MAX_MODULE = 64 * 1024 * 1024
 INTERESTING = re.compile(r"(^|/)(init(?:\.[^/]*)?\.rc|init|ueventd(?:\.[^/]*)?\.rc|fstab[^/]*|recovery\.fstab|default\.prop|prop\.default|recovery\.prop|.*\.rc)$", re.I)
 SECURITY = ("keymint", "keymaster", "gatekeeper", "teegris", "tzdev", "fkeymaster", "vaultkeeper", "vold", "keystore2", "fscrypt", "metadata")
 USB = ("usb", "typec", "role", "gadget", "otg", "dwc", "ssusb", "phy")
@@ -144,10 +145,11 @@ def parse_cpio(blob):
         if data_end > len(blob): raise ValueError("truncated CPIO file data")
         if name == "TRAILER!!!": break
         safe = safe_member(name)
+        keep_limit = MAX_MODULE if name.lower().endswith(".ko") else TEXT_LIMIT
         rows.append({"name": name, "mode": mode, "size": filesize,
                      "kind": "symlink" if (mode & 0o170000) == 0o120000 else
                              "directory" if (mode & 0o170000) == 0o040000 else "file",
-                     "safe": safe, "data": blob[data_start:data_end] if safe and filesize <= TEXT_LIMIT else b""})
+                     "safe": safe, "data": blob[data_start:data_end] if safe and filesize <= keep_limit else b""})
         pos = (data_end + 3) & ~3
     if len(rows) >= MAX_ENTRIES: raise ValueError("CPIO entry count limit reached")
     return rows
@@ -159,6 +161,56 @@ def parse_info(text):
             k, v = line.split(":", 1)
             result[k.strip().lower().replace(" ", "_")] = v.strip()
     return result
+
+def elf_brief(data):
+    """Return a non-executing summary of an ELF module header."""
+    if len(data) < 20 or data[:4] != b"\x7fELF":
+        return "not-ELF"
+    elf_class = {1: "ELF32", 2: "ELF64"}.get(data[4], "class-unknown")
+    endian = "<" if data[5] == 1 else ">" if data[5] == 2 else None
+    if endian is None:
+        return elf_class + "/endianness-unknown"
+    try:
+        e_type, e_machine = struct.unpack(endian + "HH", data[16:20])
+    except struct.error:
+        return elf_class + "/truncated"
+    machine = {40: "ARM", 183: "AArch64", 62: "x86_64"}.get(e_machine, "machine-" + str(e_machine))
+    return f"{elf_class}/{machine}/type-{e_type}"
+
+def inspect_module_metadata(image_name, ramdisk_name, path, data, scratch):
+    """Inspect module metadata without loading or executing the module."""
+    digest = hashlib.sha256(data).hexdigest()
+    row = {
+        "image": image_name, "ramdisk": ramdisk_name, "path": path,
+        "bytes": len(data), "sha256": digest, "elf": elf_brief(data),
+        "name": "", "vermagic": "", "depends": "", "srcversion": "",
+        "signer": "", "sig_key": "", "modinfo_status": "unavailable",
+    }
+    if not data.startswith(b"\x7fELF"):
+        row["modinfo_status"] = "not-ELF"
+        return row
+    modinfo = shutil.which("modinfo")
+    if not modinfo:
+        return row
+    temp_module = scratch / ("module-" + digest[:24] + ".ko")
+    try:
+        if not temp_module.exists():
+            temp_module.write_bytes(data)
+        proc = subprocess.run([modinfo, str(temp_module)], capture_output=True,
+                               text=True, timeout=15)
+        row["modinfo_status"] = "ok" if proc.returncode == 0 else "modinfo-error"
+        fields = {}
+        for line in proc.stdout.splitlines():
+            if ":" in line:
+                key, value = line.split(":", 1)
+                fields.setdefault(key.strip().lower(), []).append(value.strip())
+        for key in ("name", "vermagic", "depends", "srcversion", "signer", "sig_key"):
+            row[key] = "; ".join(fields.get(key, []))[:4096]
+        if proc.returncode and proc.stderr:
+            row["modinfo_error"] = proc.stderr.strip()[:500]
+    except Exception as exc:
+        row["modinfo_status"] = type(exc).__name__
+    return row
 
 def read_kernel_configs(repo_root):
     found = []
@@ -220,7 +272,7 @@ def main():
               f"Archive size: {archive.stat().st_size:,}", f"Archive SHA-256: {source_hash}",
               f"unpack_bootimg: {version}", "Tool help: executed successfully", ""]
     image_rows, inventory, init_text, fstab_text, security_text, usb_text = [], [], [], [], [], []
-    module_files, module_indexes = [], []
+    module_files, module_indexes, module_elf_rows = [], [], []
     total_ramdisk = 0
     total_image_input = 0
     with zipfile.ZipFile(archive) as z:
@@ -303,6 +355,9 @@ def main():
                             basename = PurePosixPath(ent["name"]).name.lower()
                             if ent["kind"] == "file" and basename.endswith(".ko"):
                                 module_files.append((target, rd.name, ent["name"], ent["size"], ent["safe"]))
+                                if ent["safe"] and ent["data"]:
+                                    module_elf_rows.append(inspect_module_metadata(
+                                        target, rd.name, ent["name"], ent["data"], scratch))
                             if basename in ("modules.dep", "modules.alias", "modules.load", "modules.load.recovery", "modules.blocklist"):
                                 module_indexes.append((target, rd.name, ent["name"], ent["size"], ent["data"].decode("utf-8", "replace") if ent["safe"] else "UNSAFE PATH — content omitted"))
                             if any(k in ent["name"].lower() for k in SECURITY):
@@ -366,6 +421,36 @@ def main():
         "- Repository kernel configuration remains separate from modules packaged in firmware ramdisks.",
     ]
     (out/"ramdisk-module-audit.txt").write_text("\n".join(module_lines)+"\n", encoding="utf-8")
+    elf_lines = [
+        "RAMDISK KERNEL MODULE ELF / MODINFO AUDIT",
+        "Static inspection only: modules are never loaded or executed.",
+        f"ELF/module payloads inspected: {len(module_elf_rows)}",
+        "",
+    ]
+    for row in module_elf_rows:
+        elf_lines.append(
+            f"{row['image']}/{row['ramdisk']}/{row['path']} | bytes={row['bytes']} | "
+            f"sha256={row['sha256']} | elf={row['elf']} | modinfo={row['modinfo_status']} | "
+            f"name={row['name']} | vermagic={row['vermagic']} | depends={row['depends']} | "
+            f"srcversion={row['srcversion']} | signer={row['signer']} | sig_key={row['sig_key']}"
+        )
+    by_basename = {}
+    for row in module_elf_rows:
+        by_basename.setdefault(PurePosixPath(row["path"]).name, set()).add(row["sha256"])
+    differences = [(name, sorted(hashes)) for name, hashes in by_basename.items() if len(hashes) > 1]
+    elf_lines += ["", "Same-basename modules with differing SHA-256 across inspected ramdisks:"]
+    elf_lines += [f"{name}: {', '.join(hashes)}" for name, hashes in sorted(differences)]
+    if not differences:
+        elf_lines.append("No differing hashes found among inspected same-basename modules.")
+    elf_lines += [
+        "",
+        "Interpretation limits:",
+        "- vermagic is a compatibility clue, not a complete ABI certification.",
+        "- A matching filename or hash does not prove that a module loads on the target kernel.",
+        "- signer/sig_key are public module metadata, not private signing keys.",
+        "- Modules larger than the configured payload limit or unavailable as safe CPIO data are omitted.",
+    ]
+    (out/"ramdisk-module-elf-audit.txt").write_text("\n".join(elf_lines)+"\n", encoding="utf-8")
     with (out/"SHA256.txt").open("w") as f:
         f.write(f"{source_hash}  Resources.zip\n")
         for r in image_rows:
@@ -379,7 +464,8 @@ def main():
     for r in image_rows:
         report.append(f"- {r.get('name')}: {r.get('status','inspected')}; magic={r.get('magic','?')}; header={r.get('header_version','?')}; ramdisk={r.get('ramdisk_present','?')}; errors={r.get('errors','')}")
     report += ["", "## Ramdisk inventory", f"Entries inventoried: {len(inventory)}",
-               f"Total ramdisk bytes processed: {total_ramdisk:,}", f"Kernel module files inventoried in ramdisks: {len(module_files)}", f"Module index/config files inventoried: {len(module_indexes)}", "",
+               f"Total ramdisk bytes processed: {total_ramdisk:,}", f"Kernel module files inventoried in ramdisks: {len(module_files)}", f"Module index/config files inventoried: {len(module_indexes)}",
+               f"Module ELF metadata records: {len(module_elf_rows)}", "",
                "## Evidence boundaries",
                "- Only exact ZIP members are analyzed; missing/duplicate members are reported, not guessed.",
                "- AOSP unpack_bootimg is pinned to the immutable Android 15 commit listed in TOOLCHAIN-INFO.txt.",
@@ -420,6 +506,11 @@ def test_cpio():
     assert detect(bytes.fromhex("fd377a585a00")) == "XZ"
     assert detect(bytes.fromhex("28b52ffd")) == "ZSTD"
     assert detect(b"not-an-image") == "UNKNOWN"
+    elf = bytearray(64)
+    elf[:6] = b"\x7fELF\x02\x01"
+    elf[16:20] = struct.pack("<HH", 1, 183)
+    assert elf_brief(bytes(elf)) == "ELF64/AArch64/type-1"
+    assert elf_brief(b"not-elf") == "not-ELF"
     assert not safe_member("../escape") and not safe_member("/absolute") and safe_member("etc/init.rc")
 
 if __name__ == "__main__":
