@@ -222,3 +222,16 @@ Para completar esa fase se requiere el `Resources.zip` original (o, como mínimo
 - **Pendiente:** compilar y validar el recovery en hardware.
 
 No se declara recovery completo, descifrado funcional ni compatibilidad de arranque a partir de este informe.
+
+
+## 8C. Aclaración de versión del firmware: Android 15 con Vendor base Android 13
+
+La ficha oficial de actualización de Samsung para SM-A356E identifica `A356EXXU4BYDC` como Android 15 / One UI 7, con parche 2025-04-01. La ficha de firmware consultada también identifica API 35 para el sistema y `AP3A.240905.015.A2.A356EXXU4BYDC` como build de Android 15, mientras reporta `Vendor base: Android 13` y kernel `5.15.153-android13-3-31153516`.
+
+Por tanto, los valores `ro.vendor.build.version.release=13`, `ro.vndk.version=33` y la cadena `android13` del vermagic no contradicen por sí solos que el sistema objetivo sea Android 15. Son consistentes con una base Vendor/kernel Android 13 conservada bajo una actualización de sistema Android 15. Esta explicación queda respaldada por la información de versión del firmware, pero la compatibilidad binaria aún debe comprobarse con la fuente/configuración exacta del kernel.
+
+Fuentes:
+- Samsung device update page: https://doc.samsungmobile.com/SM-A356E/029545240312/eng.html
+- Firmware metadata for A356EXXU4BYDC: https://samfrew.com/download/Galaxy__A35__5G__/sy0y/MXO/A356EXXU4BYDC/A356EOWO4BYDC
+
+Esta aclaración reemplaza la interpretación provisional de la sección 8B: la diferencia Android 15 (system) / Android 13 (vendor base) no debe tratarse como una anomalía por sí sola.
