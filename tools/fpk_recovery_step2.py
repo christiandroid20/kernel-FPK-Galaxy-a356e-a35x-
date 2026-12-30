@@ -9,6 +9,50 @@ KEYS = ("fstab", "vintf", "manifest", "keymint", "keymaster", "gatekeeper",
         "recovery", "default.prop", "build.prop")
 MAX_TEXT = 2 * 1024 * 1024
 MAX_NESTED_FILES = 25000
+LZ4_TIMEOUT_SECONDS = 900
+
+class DecompressionLimitExceeded(RuntimeError):
+    pass
+
+def copy_stream_limited(reader, writer, limit):
+    """Copy decompressed bytes while enforcing the limit before writing them."""
+    total = 0
+    while True:
+        block = reader.read(1024 * 1024)
+        if not block:
+            break
+        total += len(block)
+        if total > limit:
+            raise DecompressionLimitExceeded("decompressed output exceeds remaining size budget")
+        writer.write(block)
+    return total
+
+def decompress_lz4_limited(src, dst, limit):
+    """Decompress one LZ4 member without allowing unbounded scratch-file growth."""
+    timeout_bin = shutil.which("timeout")
+    lz4_bin = shutil.which("lz4")
+    if not timeout_bin or not lz4_bin:
+        raise RuntimeError("required timeout/lz4 tool is unavailable")
+    if limit <= 0:
+        raise RuntimeError("no decompression budget remains")
+    command = [timeout_bin, str(LZ4_TIMEOUT_SECONDS) + "s",
+               lz4_bin, "-q", "-d", "-c", str(src)]
+    proc = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    try:
+        with dst.open("wb") as out:
+            copy_stream_limited(proc.stdout, out, limit)
+        code = proc.wait(timeout=LZ4_TIMEOUT_SECONDS + 5)
+        if code:
+            raise RuntimeError("lz4/timeout exited with status %d" % code)
+    except Exception:
+        proc.kill()
+        proc.wait()
+        try:
+            dst.unlink()
+        except FileNotFoundError:
+            pass
+        raise
+    return dst.stat().st_size
 
 def sha256(path):
     h = hashlib.sha256()
@@ -73,6 +117,8 @@ def main():
     ap.add_argument("--out", default="fpk-recovery-step2")
     ap.add_argument("--max-decompressed-gib", type=float, default=8.0)
     args = ap.parse_args()
+    if not (args.max_decompressed_gib > 0 and args.max_decompressed_gib < float("inf")):
+        raise SystemExit("--max-decompressed-gib must be a finite positive number")
     archive, out = Path(args.archive), Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     scratch = out / "_scratch"
@@ -101,36 +147,38 @@ def main():
                 if not shutil.which("lz4"):
                     kind = "LZ4-tool-missing"
                 else:
-                    p = subprocess.run(["lz4", "-q", "-d", str(src), str(temp)],
-                                       capture_output=True, text=True)
-                    if p.returncode == 0 and temp.exists():
-                        total_out += temp.stat().st_size
-                        kind = magic(temp)
-                        if total_out > args.max_decompressed_gib * 1024**3:
-                            report.append("Límite de descompresión alcanzado; resto omitido.")
+                    max_total = int(args.max_decompressed_gib * 1024**3)
+                    remaining = max_total - total_out
+                    try:
+                        member_size = decompress_lz4_limited(src, temp, remaining)
+                    except Exception as exc:
+                        kind = "LZ4-decompression-limited-or-failed"
+                        report.append(f"{name}: {kind}; {str(exc)[:240]}")
+                        inventory.append((name, info.file_size, kind))
+                        if remaining <= 0 or isinstance(exc, DecompressionLimitExceeded):
+                            report.append("Límite agregado de descompresión alcanzado; resto omitido.")
                             break
-                        if kind == "ZIP":
-                            scan_zip_path(temp, name, findings, inventory)
-                        elif kind == "TAR":
-                            try:
-                                with tarfile.open(temp, "r:*") as t:
-                                    for ti in t:
-                                        if not ti.isfile(): continue
-                                        inventory.append((name + "!/" + ti.name, ti.size, "nested-TAR"))
-                                        if interesting(ti.name) and ti.size <= MAX_TEXT:
-                                            f = t.extractfile(ti)
-                                            if f: add_text(name + "!/" + ti.name, f.read(MAX_TEXT+1), findings)
-                            except Exception as e:
-                                report.append(f"{name}: TAR no legible ({e})")
-                        elif kind in ("ANDROID-SPARSE", "EXT4", "EROFS", "F2FS",
-                                      "ANDROID-BOOT-IMAGE", "CPIO-NEWC"):
-                            extracted.append((name, kind, temp.stat().st_size))
-                        else:
-                            report.append(f"{name}: descomprimido; firma {kind}")
+                        continue
+                    total_out += member_size
+                    kind = magic(temp)
+                    if kind == "ZIP":
+                        scan_zip_path(temp, name, findings, inventory)
+                    elif kind == "TAR":
+                        try:
+                            with tarfile.open(temp, "r:*") as t:
+                                for ti in t:
+                                    if not ti.isfile(): continue
+                                    inventory.append((name + "!/" + ti.name, ti.size, "nested-TAR"))
+                                    if interesting(ti.name) and ti.size <= MAX_TEXT:
+                                        f = t.extractfile(ti)
+                                        if f: add_text(name + "!/" + ti.name, f.read(MAX_TEXT+1), findings)
+                        except Exception as e:
+                            report.append(f"{name}: TAR no legible ({e})")
+                    elif kind in ("ANDROID-SPARSE", "EXT4", "EROFS", "F2FS",
+                                  "ANDROID-BOOT-IMAGE", "CPIO-NEWC"):
+                        extracted.append((name, kind, temp.stat().st_size))
                     else:
-                        kind = "LZ4-decompression-failed"
-                        err = (p.stderr or p.stdout).strip().replace("\n", " ")[:240]
-                        report.append(f"{name}: {kind}; {err}")
+                        report.append(f"{name}: descomprimido; firma {kind}")
                 inventory.append((name, info.file_size, kind))
             else:
                 inventory.append((name, info.file_size, magic_from_zip_member(z, info)))
