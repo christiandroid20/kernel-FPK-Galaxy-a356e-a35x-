@@ -86,6 +86,28 @@ El README upstream marca USB-OTG como no soportado por el dispositivo en sus com
 
 Ninguna rama es, por su nombre, una base Android 15 exacta. Ambas son referencias upstream útiles para comparar el device tree; no se deben mezclar sus prebuilts o valores de BoardConfig sin validación contra el firmware A356EXXU4BYDC.
 
+
+## 6A. Contraste con los headers reales del firmware A356EXXU4BYDC
+
+El artefacto Step 3 del firmware de referencia registra:
+- `recovery.img`: Android boot header v2, page size **4096**, kernel de 38,246,912 bytes, ramdisk de 32,874,289 bytes y DTB de 239,308 bytes.
+- `vendor_boot.img`: header v4, page size **4096**, dos vendor ramdisk entries y DTB de 239,308 bytes.
+- Product name del recovery: `SRPWK07A004`.
+- Metadata del header: OS version 13.0.0 y patch 2025-04; son metadatos del artefacto recovery, no la versión del sistema instalado.
+
+Comparación con los BoardConfig upstream:
+- `android-14.1`: `BOARD_KERNEL_PAGESIZE := 4096`; coincide con el page size observado en recovery y vendor_boot.
+- `android-16`: `BOARD_KERNEL_PAGESIZE := 16384`; no coincide con los headers del firmware de referencia.
+
+Esto hace que `android-14.1` sea la referencia de empaquetado más cercana al firmware auditado. No prueba que sus prebuilts sean compatibles ni convierte Android 14.1 en una base Android 15 exacta.
+
+## 6B. Otros desajustes que impiden copiar el árbol upstream sin adaptar
+
+- `twrp_a35x.mk` declara `PRODUCT_MODEL := SM-A356B`, mientras que el objetivo FPK aquí es SM-A356E.
+- Los valores de densidad, brillo y frecuencia de pantalla difieren entre ramas: deben contrastarse con los nodos y propiedades del firmware A356EXXU4BYDC.
+- El árbol incluye prebuilts `Image`, `dtb.img` y `dtbo.img`; no se deben aceptar por nombre o tamaño. Se requieren hashes y correspondencia de kernel/build/DTB/DTBO con el firmware exacto.
+- El product name `SRPWK07A004` del recovery stock debe conservarse como dato de procedencia, no confundirse con el nombre de modelo comercial.
+
 ## 7. Decisión técnica para FPK SHRP 15
 
 1. Mantener el fstab stock como evidencia histórica, no como plantilla única.
