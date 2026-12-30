@@ -26,7 +26,7 @@ concurrency:
 
 jobs:
   validate:
-    runs-on: ubuntu-22.04
+    runs-on: [self-hosted, linux, x64, a35x-build]
     outputs:
       matrix: ${{ steps.check.outputs.matrix }}
     steps:
