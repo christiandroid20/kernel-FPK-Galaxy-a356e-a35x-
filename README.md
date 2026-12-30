@@ -72,3 +72,8 @@ The kernel build artifact includes the non-flashable kernel payload plus a repro
 The ROM Builder may consume these files only after verifying the Android source version, kernel release, checksums, DTB/DTBO compatibility, and module ABI. The stock firmware `dtbo.img` must not be replaced by concatenating individual DTBO files without constructing and validating a proper DTBO image table.
 
 This artifact is still **not a boot.img, recovery ZIP, Odin package, or proof of device boot**.
+
+
+## Local build runner
+
+The kernel `build` job in `.github/workflows/kernel-build.yml` uses the self-hosted runner labels `self-hosted, linux, x64, a35x-build`. The lightweight validation job remains on GitHub-hosted Ubuntu. Register the local Linux machine as a self-hosted runner in this repository with the custom label `a35x-build`; the ROM Builder repository needs its own runner registration on the same machine.
