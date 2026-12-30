@@ -335,6 +335,61 @@ while IFS= read -r -d '' module; do
 done < <(find . -path ./toolchain -prune -o -name '*.ko' -print0)
 [[ -n "$(ls -A "$D/modules")" ]] || { echo "ERROR: no hay módulos" >&2; exit 1; }
 
+# Export the exact Kbuild module inventory and a deterministic load list.
+[[ -s modules.order ]] || {
+  echo "ERROR: falta modules.order; no se puede integrar de forma reproducible en vendor_dlkm." >&2
+  exit 1
+}
+cp modules.order "$D/modules.order"
+for metadata in modules.builtin modules.builtin.modinfo; do
+  [[ ! -s "$metadata" ]] || cp "$metadata" "$D/$metadata"
+done
+python3 - "$D/modules.order" "$D/modules" "$D/modules.load" "$D/modules.load.paths" <<'PY'
+from pathlib import Path, PurePosixPath
+import sys
+
+order_file, modules_root, load_file, paths_file = map(Path, sys.argv[1:])
+root = modules_root.resolve()
+ordered = []
+names = set()
+
+for raw in order_file.read_text(encoding="utf-8").splitlines():
+    item = raw.strip()
+    if not item:
+        continue
+    rel = PurePosixPath(item)
+    if rel.is_absolute() or ".." in rel.parts:
+        raise SystemExit(f"ERROR: ruta insegura en modules.order: {item}")
+    module = root.joinpath(*rel.parts)
+    if not module.is_file():
+        raise SystemExit(f"ERROR: modules.order referencia un módulo ausente: {item}")
+    name = rel.name
+    if name in names:
+        raise SystemExit(f"ERROR: nombre de módulo duplicado; no se puede crear modules.load: {name}")
+    names.add(name)
+    ordered.append((name, item))
+
+actual = {
+    p.relative_to(root).as_posix()
+    for p in root.rglob("*.ko")
+    if p.is_file()
+}
+expected = {item for _, item in ordered}
+if actual != expected:
+    missing = sorted(actual - expected)
+    unbuilt = sorted(expected - actual)
+    raise SystemExit(
+        "ERROR: modules.order no coincide con los .ko exportados. "
+        f"Sin ordenar={missing[:8]}; ausentes={unbuilt[:8]}"
+    )
+if not ordered:
+    raise SystemExit("ERROR: modules.order no contiene módulos.")
+
+load_file.write_text("".join(f"{name}\n" for name, _ in ordered), encoding="utf-8")
+paths_file.write_text("".join(f"{path}\n" for _, path in ordered), encoding="utf-8")
+print(f"Inventario de módulos verificado: {len(ordered)}")
+PY
+
 cp "$B/Image" .config Module.symvers System.map include/generated/compile.h include/config/kernel.release "$D/"
 cp "$B/dts/exynos/s5e8835.dtb" "$D/"
 for f in "${DTBOS[@]}"; do
