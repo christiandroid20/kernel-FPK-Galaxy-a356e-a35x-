@@ -177,3 +177,48 @@ No se encontraron módulos separados llamados `f2fs`, `fscrypt`, `dm-crypt` o `k
 - TWRP A35 device page: https://twrp.me/samsung/A35.html
 - TWRP A35 downloads: https://dl.twrp.me/a35x/
 - TeamWin A35X device tree: https://github.com/TeamWin/android_device_samsung_a35x
+
+
+## 8B. Revisión del artefacto Step 3 — run #24 (29-12-2026)
+
+Artefacto recibido: `fpk-recovery-audit-step3-24.zip`. Se inspeccionaron directamente los 19 archivos del ZIP. El paquete contiene informes e inventarios, no los payloads completos del firmware.
+
+### Procedencia e inventario del archivo original
+
+El informe Step 1 vuelve a registrar:
+- `Resources.zip`: 1,430,206,482 bytes.
+- SHA-256 declarado: `129b828b951977d20fe5c761bab8a717c632735aa38301c27e22759e28d367db`.
+- 24 entradas en el inventario exterior.
+- `vendor.zip.lz4`: identificado como candidato, pero su tipo figura como `UNKNOWN` y no hay extracción automática documentada.
+- `vendor_dlkm.img.lz4`: identificado como EROFS con extracción completada.
+
+El informe Step 2 sí conserva contenido seleccionado de `vendor.zip.lz4!/etc/fstab.s5e8835`. Por tanto, la configuración fstab de Vendor ya está disponible como evidencia textual, pero los binarios, bibliotecas y servicios de Vendor no están incluidos en el ZIP #24 y no pueden recuperarse desde ese informe.
+
+### Fstab Vendor: decisión de integración
+
+El fstab de Vendor declara:
+- Particiones lógicas `system`, `vendor`, `system_dlkm`, `vendor_dlkm`, `product` y `odm`, con variantes EROFS/F2FS/ext4 donde se especifican.
+- `/metadata` como ext4.
+- `/data` como F2FS con `inlinecrypt`, `fileencryption`, `metadata_encryption` y `keydirectory`.
+- Entradas de almacenamiento extraíble administradas por vold para USB y SD/MMC.
+
+Esto permite utilizar el fstab de Vendor como referencia de topología y opciones declaradas. No autoriza a copiarlo sin adaptación al recovery: deben verificarse los nombres de dispositivos, flags de fs_mgr, el contexto de primera etapa y la disponibilidad real de servicios. La entrada de almacenamiento USB en fstab tampoco prueba que USB Host/OTG funcione en recovery.
+
+### Límite de extracción y siguiente insumo requerido
+
+El ZIP #24 no contiene `vendor.zip.lz4`, `vendor.img`, `super.img` ni el contenido extraído de las particiones Vendor. Tampoco contiene la fuente del kernel Samsung, su `.config`, `Module.symvers` ni un árbol de prebuilts completo. No es posible generar honestamente un inventario de ELF/build-id de Vendor, ni una lista de bibliotecas integrable, usando solo estos reportes.
+
+Para completar esa fase se requiere el `Resources.zip` original (o, como mínimo, el payload exacto `vendor.zip.lz4` y las imágenes pertinentes), además del paquete de código fuente Samsung correspondiente a SM-A356E y al kernel objetivo. No se debe sustituir esta evidencia por nombres inferidos o archivos de otra versión.
+
+### Estado de trabajo después del #24
+
+- **Hecho:** lectura directa de los 19 archivos del informe #24.
+- **Hecho:** fstab Vendor disponible en texto desde Step 2 y comparado con recovery.
+- **Hecho:** clasificación de `vendor.zip.lz4` como `UNKNOWN` en el primer analizador.
+- **Hecho:** extracción EROFS documentada para `vendor_dlkm.img.lz4`.
+- **Pendiente:** extraer e inventariar los payloads reales de Vendor.
+- **Pendiente:** verificar ABI de kernel con fuente, config y `Module.symvers`.
+- **Pendiente:** seleccionar e integrar binarios/bibliotecas compatibles en el ramdisk FPK.
+- **Pendiente:** compilar y validar el recovery en hardware.
+
+No se declara recovery completo, descifrado funcional ni compatibilidad de arranque a partir de este informe.
