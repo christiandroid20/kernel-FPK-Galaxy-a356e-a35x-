@@ -119,10 +119,15 @@ jobs:
             build-essential gcc g++ make clang lld llvm \
             bc bison flex pkg-config libyaml-dev libssl-dev libelf-dev \
             libncurses-dev zlib1g-dev liblz4-tool libxml2-utils xsltproc \
-            dwarves cpio kmod rsync git curl ca-certificates python3 \
-            perl tar gzip xz-utils zstd zip unzip
+            dwarves cpio kmod rsync git git-lfs curl ca-certificates python3 \
+            perl tar gzip xz-utils zstd zip unzip \
+            openjdk-17-jdk ccache libc6-dev-i386 lib32z1-dev libncurses5-dev \
+            libx11-dev libgl1-mesa-dev fontconfig lzop pngcrush schedtool \
+            squashfs-tools imagemagick
           echo "=== Host build dependencies ==="
-          command -v gcc g++ make clang pkg-config python3
+          command -v gcc g++ make clang pkg-config python3 java git-lfs ccache
+          java -version
+          git lfs version
           pkg-config --modversion yaml-0.1
           test -r /usr/include/yaml.h
           df -h
