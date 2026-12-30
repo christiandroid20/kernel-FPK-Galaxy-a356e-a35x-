@@ -56,6 +56,7 @@ El workflow publica `fpk-recovery-audit-step3-<run_number>` con los informes de 
 - `usb-host-audit.txt`
 - `kernel-config-audit.txt`
 - `ramdisk-module-audit.txt`: módulos `.ko` y archivos `modules.dep`, `modules.alias`, `modules.load*` encontrados dentro de los ramdisks.
+- `ramdisk-module-elf-audit.txt`: metadatos ELF y `modinfo` de módulos recuperables desde CPIO, incluyendo `vermagic`, dependencias, `srcversion` y metadatos públicos de firma; no carga ni ejecuta módulos.
 - `SHA256.txt`
 - `TOOLCHAIN-INFO.txt`
 
