@@ -14,8 +14,8 @@ on:
         description: FPK v1 Stock (FPK enabled, no root)
         required: true
         type: choice
-        options: [fpk-stock]
-        default: fpk-stock
+        options: [fpk]
+        default: fpk
 
 permissions:
   contents: read
@@ -26,7 +26,7 @@ concurrency:
 
 jobs:
   validate:
-    runs-on: ubuntu-22.04
+    runs-on: [self-hosted, linux, x64, a35x-build]
     outputs:
       matrix: ${{ steps.check.outputs.matrix }}
     steps:
@@ -35,7 +35,7 @@ jobs:
         shell: bash
         env:
           ANDROID_VERSION: ${{ inputs.android_version || '15' }}
-          VARIANT: ${{ inputs.variant || 'fpk-stock' }}
+          VARIANT: ${{ inputs.variant || 'fpk' }}
         run: |
           set -euo pipefail
           case "$ANDROID_VERSION" in
@@ -43,7 +43,7 @@ jobs:
             *) echo "::error::FPK v1 Stock está limitado a la fuente Android 15"; exit 2 ;;
           esac
           case "$VARIANT" in
-            fpk-stock) ;;
+            fpk) ;;
             *) echo "::error::La primera versión disponible es FPK v1 Stock"; exit 2 ;;
           esac
           python3 - "$VERSIONS" >> "$GITHUB_OUTPUT" <<'PY'
@@ -72,7 +72,7 @@ jobs:
       fail-fast: false
       max-parallel: 1
       matrix: ${{ fromJSON(needs.validate.outputs.matrix) }}
-    runs-on: ubuntu-22.04
+    runs-on: [self-hosted, linux, x64, a35x-build]
     timeout-minutes: 350
     steps:
       - name: Checkout selected branch
@@ -119,10 +119,15 @@ jobs:
             build-essential gcc g++ make clang lld llvm \
             bc bison flex pkg-config libyaml-dev libssl-dev libelf-dev \
             libncurses-dev zlib1g-dev liblz4-tool libxml2-utils xsltproc \
-            dwarves cpio kmod rsync git curl ca-certificates python3 \
-            perl tar gzip xz-utils zstd zip unzip
+            dwarves cpio kmod rsync git git-lfs curl ca-certificates python3 \
+            perl tar gzip xz-utils zstd zip unzip \
+            openjdk-17-jdk ccache libc6-dev-i386 lib32z1-dev libncurses5-dev \
+            libx11-dev libgl1-mesa-dev fontconfig lzop pngcrush schedtool \
+            squashfs-tools imagemagick
           echo "=== Host build dependencies ==="
-          command -v gcc g++ make clang pkg-config python3
+          command -v gcc g++ make clang pkg-config python3 java git-lfs ccache
+          java -version
+          git lfs version
           pkg-config --modversion yaml-0.1
           test -r /usr/include/yaml.h
           df -h
@@ -154,9 +159,9 @@ jobs:
           mkdir -p "$RUNNER_TEMP/fpk-verification"
           python3 tools/create_verification_bundle.py \
             "$RUNNER_TEMP/fpk-work/dist" \
-            "$RUNNER_TEMP/fpk-verification/FPK-A35-VERIFY-Android-${{ matrix.android }}-${{ inputs.variant || 'fpk-stock' }}-run-${{ github.run_id }}.zip" \
+            "$RUNNER_TEMP/fpk-verification/FPK-A35-VERIFY-Android-${{ matrix.android }}-${{ inputs.variant || 'fpk' }}-run-${{ github.run_id }}.zip" \
             --android "${{ matrix.android }}" \
-            --variant "${{ inputs.variant || 'fpk-stock' }}" \
+            --variant "${{ inputs.variant || 'fpk' }}" \
             --commit "$GITHUB_SHA" \
             --run-id "$GITHUB_RUN_ID" \
             --run-attempt "$GITHUB_RUN_ATTEMPT"
@@ -165,7 +170,7 @@ jobs:
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: fpk-a35-verification-android-${{ matrix.android }}-${{ inputs.variant || 'fpk-stock' }}-${{ github.run_number }}
+          name: fpk-a35-verification-android-${{ matrix.android }}-${{ inputs.variant || 'fpk' }}-${{ github.run_number }}
           path: |
             ${{ runner.temp }}/fpk-verification/*.zip
             ${{ runner.temp }}/fpk-verification/*.sha256
@@ -176,7 +181,7 @@ jobs:
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: fpk-a35-android-${{ matrix.android }}-${{ inputs.variant || 'fpk-stock' }}-${{ github.run_number }}
+          name: fpk-a35-android-${{ matrix.android }}-${{ inputs.variant || 'fpk' }}-${{ github.run_number }}
           path: ${{ runner.temp }}/fpk-work/dist/
           include-hidden-files: true
           if-no-files-found: error
@@ -186,7 +191,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: fpk-a35-android-${{ matrix.android }}-${{ inputs.variant || 'fpk-stock' }}-failed-${{ github.run_number }}
+          name: fpk-a35-android-${{ matrix.android }}-${{ inputs.variant || 'fpk' }}-failed-${{ github.run_number }}
           path: |
             ${{ runner.temp }}/fpk-work/dist/*.log
             ${{ runner.temp }}/fpk-work/dist/*.txt

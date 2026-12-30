@@ -59,3 +59,21 @@ Solo después de comprobar v1 en el dispositivo: evaluar compatibilidad de drive
 3. No elevar límites térmicos, no añadir overclock y no aplicar undervolt no validado.
 4. Mantener una imagen de rollback funcional.
 5. No llamar estable a una build sin pruebas de arranque, reposo, llamadas, cámara, audio, carga, suspensión, Wi‑Fi, datos y juegos.
+
+## ROM Builder artifact contract
+
+The kernel build artifact includes the non-flashable kernel payload plus a reproducible module inventory:
+
+- `Image`, `s5e8835.dtb`, and the individually compiled A35X DTBO overlays.
+- `modules/` preserving each module's path from the kernel source tree.
+- `modules.order`, `modules.load`, and `modules.load.paths`; the build fails if the inventory does not match the exported `.ko` files or contains duplicate module basenames.
+- `kernel.release`, `compile.h`, `.config`, `Module.symvers`, `System.map`, and `SHA256SUMS`.
+
+The ROM Builder may consume these files only after verifying the Android source version, kernel release, checksums, DTB/DTBO compatibility, and module ABI. The stock firmware `dtbo.img` must not be replaced by concatenating individual DTBO files without constructing and validating a proper DTBO image table.
+
+This artifact is still **not a boot.img, recovery ZIP, Odin package, or proof of device boot**.
+
+
+## Local build runner
+
+Both the `validate` and `build` jobs in `.github/workflows/kernel-build.yml` use the self-hosted runner labels `self-hosted, linux, x64, a35x-build`. Register the local Linux machine as a self-hosted runner in this repository with the custom label `a35x-build`; the ROM Builder repository needs its own runner registration on the same machine. GitHub stores workflow artifacts but does not provide the build compute.
