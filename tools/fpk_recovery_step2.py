@@ -11,6 +11,9 @@ MAX_TEXT = 2 * 1024 * 1024
 MAX_NESTED_FILES = 25000
 LZ4_TIMEOUT_SECONDS = 900
 
+class DecompressionLimitExceeded(RuntimeError):
+    pass
+
 def copy_stream_limited(reader, writer, limit):
     """Copy decompressed bytes while enforcing the limit before writing them."""
     total = 0
@@ -20,7 +23,7 @@ def copy_stream_limited(reader, writer, limit):
             break
         total += len(block)
         if total > limit:
-            raise RuntimeError("decompressed output exceeds remaining size budget")
+            raise DecompressionLimitExceeded("decompressed output exceeds remaining size budget")
         writer.write(block)
     return total
 
@@ -152,14 +155,14 @@ def main():
                         kind = "LZ4-decompression-limited-or-failed"
                         report.append(f"{name}: {kind}; {str(exc)[:240]}")
                         inventory.append((name, info.file_size, kind))
-                        if remaining <= 0:
+                        if remaining <= 0 or isinstance(exc, DecompressionLimitExceeded):
                             report.append("Límite agregado de descompresión alcanzado; resto omitido.")
                             break
                         continue
                     total_out += member_size
                     kind = magic(temp)
                     if kind == "ZIP":
-                            scan_zip_path(temp, name, findings, inventory)
+                        scan_zip_path(temp, name, findings, inventory)
                     elif kind == "TAR":
                         try:
                             with tarfile.open(temp, "r:*") as t:
