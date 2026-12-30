@@ -76,4 +76,4 @@ This artifact is still **not a boot.img, recovery ZIP, Odin package, or proof of
 
 ## Local build runner
 
-The kernel `build` job in `.github/workflows/kernel-build.yml` uses the self-hosted runner labels `self-hosted, linux, x64, a35x-build`. The lightweight validation job remains on GitHub-hosted Ubuntu. Register the local Linux machine as a self-hosted runner in this repository with the custom label `a35x-build`; the ROM Builder repository needs its own runner registration on the same machine.
+Both the `validate` and `build` jobs in `.github/workflows/kernel-build.yml` use the self-hosted runner labels `self-hosted, linux, x64, a35x-build`. Register the local Linux machine as a self-hosted runner in this repository with the custom label `a35x-build`; the ROM Builder repository needs its own runner registration on the same machine. GitHub stores workflow artifacts but does not provide the build compute.
