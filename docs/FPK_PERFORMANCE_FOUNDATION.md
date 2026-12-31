@@ -63,3 +63,23 @@ coupling, CAL/ASV behavior, or thermal policy.
 2. Scheduler/EMS/Uclamp coordination based on actual Samsung hooks.
 3. Verify Samsung init behavior for ZRAM and test codec selection at runtime.
 4. GPU userspace driver integration belongs to custom ROM userspace, not kernel.
+
+## CPU, scheduler and thermal source audit
+
+Every build also writes `dist/cpu-source-audit.txt` from the exact Samsung
+source archive selected by its SHA-256. The inventory covers CPU frequency
+tables and OPP declarations, Samsung cpufreq/EMS hooks, Energy Model, uclamp,
+freq_qos, thermal cooling, and input/boost policy. It is read-only and records
+source-file hashes plus surrounding code. A source match is a review lead, not
+permission to change policy: Android 15, 16, and 17 must be compared independently
+before a shared patch is designed.
+
+## Installer variant integrity
+
+The AnyKernel3 packager accepts all three build variants and checks the recorded
+MGLRU and ZRAM LZ4 selections in `source.txt` before packaging. A mismatch
+between the requested ZIP label and the actual kernel configuration fails closed.
+The installer replaces the kernel and DTB in the existing boot image; it does
+not produce a standalone `boot.img` and does not flash `vendor_boot`, `dtbo`,
+or `vbmeta`. Keep the original boot image and verify firmware/bootloader
+compatibility before installation.
