@@ -10,6 +10,8 @@ FPK Stock significa **sin root, pero con las implementaciones FPK habilitadas**.
 
 Base de trabajo: fuentes Samsung Android 15, 16 y 17 para SM-A356E, Linux 5.15.x, SoC Exynos 1380. El builder identifica la fuente por SHA-256 (no solo por el nombre del archivo) y descarga el asset correspondiente del release `samsung-sources`.
 
+La identidad de `uname -r` se fija como `5.15.153-FPK-ChristyKernel(ChristyGaming18/christiandroid20)`. La firma ocupa 60 caracteres en total y respeta `UTS_LEN=64`. La fecha/hora de compilación se genera dinámicamente en la zona `America/Mexico_City` y aparece en la línea de versión de compilación (`uname -v` / Ajustes → Información de software).
+
 ## Perfiles oficiales
 
 | Perfil | Comportamiento en v1 |
@@ -26,7 +28,7 @@ Los perfiles no crean frecuencias ni voltajes nuevos. Las tablas cpufreq, el gov
 ## Compatibilidad y funciones preservadas
 
 - **Game Booster / Game Mode:** se conserva el original de Samsung. FPK no instala un Game Assist paralelo.
-- **GPU:** controlador Samsung Mali Valhall/kbase sin sustitución en v1. Cualquier alternativa Vulkan/OpenGL se investiga para v2 y solo se integra después de pruebas de compatibilidad.
+- **GPU:** controlador Samsung Mali Valhall/kbase sin sustitución en v1. No se importan drivers de otro SoC ni blobs Vulkan/OpenGL de otra versión de firmware. La siguiente etapa de GPU debe auditar primero el DDK/kernel driver, GPU devfreq/DVFS, GPU thermal cooling, límites OPP/voltaje y coordinación con el Game Booster Samsung; las mejoras deben conservar las tablas y límites térmicos OEM.
 - **Touch:** conservar TCLM e input booster Samsung cuando estén presentes en la fuente.
 - **Audio:** conservar Exynos ABOX y el stack de audio Samsung.
 - **Térmicos:** conservar Samsung/Exynos thermal, CPU/GPU thermal y sus límites.
