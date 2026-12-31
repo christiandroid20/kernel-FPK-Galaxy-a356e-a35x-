@@ -86,9 +86,11 @@ jobs:
         run: |
           set -euo pipefail
           bash -n build.sh
+          bash -n tools/fpk_baseline.sh
+          bash -n tools/package.sh
+          bash -n tools/create_anykernel3.sh
           python3 -m py_compile tools/create_verification_bundle.py tools/verify_mkcompile.py
           python3 tools/verify_mkcompile.py --self-test
-          bash -n tools/create_anykernel3.sh
 
       - name: Download and verify Samsung source
         env:
