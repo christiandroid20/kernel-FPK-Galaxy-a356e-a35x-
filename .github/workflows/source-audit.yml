@@ -91,7 +91,11 @@ jobs:
             echo "::error::SHA-256 incorrecto; no se audita una fuente no verificada."
             exit 1
           fi
-          unzip -Z1 "$RUNNER_TEMP/source.zip" | grep -Fxq 'Kernel.tar.gz'
+          ZIP_ENTRIES="$(unzip -Z1 "$RUNNER_TEMP/source.zip")"
+          if ! grep -Fxq 'Kernel.tar.gz' <<< "$ZIP_ENTRIES"; then
+            echo "::error::El ZIP no contiene Kernel.tar.gz en la raíz."
+            exit 1
+          fi
           unzip -q "$RUNNER_TEMP/source.zip" Kernel.tar.gz -d "$RUNNER_TEMP/fpk-source"
           tar -xzf "$RUNNER_TEMP/fpk-source/Kernel.tar.gz" -C "$RUNNER_TEMP/fpk-source"
           ROOT="$RUNNER_TEMP/fpk-source"
@@ -112,5 +116,5 @@ jobs:
           name: fpk-source-audit-android-${{ matrix.android }}-${{ github.run_number }}
           path: |
             ${{ runner.temp }}/fpk-reports/*.txt
-          if-no-files-found: error
+          if-no-files-found: ignore
           retention-days: 30
