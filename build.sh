@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # FPK A35: kernel Samsung stock + capa FPK opcional.
-# Uso: FPK=0|1 KSU=0|1 ./build.sh <Samsung_OpenSource.zip> <directorio_trabajo_vacio>
+# Uso: FPK=0|1 KSU=0|1 FPK_MGLRU=0|1 ./build.sh <Samsung_OpenSource.zip> <directorio_trabajo_vacio>
 set -euo pipefail
 
 if [[ $# -ne 2 ]]; then
-  echo "Uso: FPK=0|1 KSU=0|1 $0 <fuente-SM-A356E.zip> <directorio-trabajo-vacio>" >&2
+  echo "Uso: FPK=0|1 KSU=0|1 FPK_MGLRU=0|1 $0 <fuente-SM-A356E.zip> <directorio-trabajo-vacio>" >&2
   exit 2
 fi
 
@@ -23,8 +23,14 @@ W=$(realpath -m "$2")
 HERE=$(dirname "$(realpath "$0")")
 FPK=${FPK:-1}
 KSU=${KSU:-0}
+FPK_MGLRU=${FPK_MGLRU:-0}
 case "$FPK" in 0|1) ;; *) echo "ERROR: FPK debe ser 0 o 1" >&2; exit 2;; esac
 case "$KSU" in 0|1) ;; *) echo "ERROR: KSU debe ser 0 o 1" >&2; exit 2;; esac
+case "$FPK_MGLRU" in 0|1) ;; *) echo "ERROR: FPK_MGLRU debe ser 0 o 1" >&2; exit 2;; esac
+if [[ "$FPK_MGLRU" == "1" && "$FPK" != "1" ]]; then
+  echo "ERROR: MGLRU experimental requiere FPK=1" >&2
+  exit 2
+fi
 if [[ "$KSU" == "1" && "$FPK" != "1" ]]; then
   echo "ERROR: KSU solo se permite en la variante FPK experimental" >&2
   exit 2
@@ -209,6 +215,27 @@ DTBOS=(
     EROFS_ZIP_OPTION=1
   fi
   make "${HOST_BUILD_ARGS[@]}" "${PAHOLE_ARG[@]}" olddefconfig
+
+  # Optional A/B performance profile: enable Samsung's existing MGLRU backport
+  # only when explicitly selected. No scheduler, GPU OPP, voltage or thermal
+  # policy is changed by this switch.
+  if [[ "$FPK_MGLRU" == "1" ]]; then
+    grep -Eq '^[[:space:]]*config[[:space:]]+LRU_GEN_ENABLED([[:space:]]|$)' mm/Kconfig || {
+      echo "ERROR: esta fuente no declara CONFIG_LRU_GEN_ENABLED; no se puede habilitar MGLRU con seguridad." >&2
+      exit 1
+    }
+    grep -qx 'CONFIG_LRU_GEN=y' .config || {
+      echo "ERROR: MGLRU no está disponible (CONFIG_LRU_GEN=y ausente)." >&2
+      exit 1
+    }
+    ./scripts/config -e LRU_GEN_ENABLED
+    make "${HOST_BUILD_ARGS[@]}" olddefconfig
+    grep -qx 'CONFIG_LRU_GEN_ENABLED=y' .config || {
+      echo "ERROR: MGLRU no quedó habilitado después de olddefconfig." >&2
+      exit 1
+    }
+  fi
+
   for fs in EXT4_FS F2FS_FS EROFS_FS; do
     grep -qx "CONFIG_${fs}=y" .config || {
       echo "ERROR: CONFIG_${fs} debe quedar integrado (=y)." >&2
@@ -286,6 +313,12 @@ fi
 if [[ "$FPK" == "1" ]]; then
   grep -q '^CONFIG_FPK_CPU=y' .config || { echo "ERROR: FPK_CPU no quedó activo" >&2; exit 1; }
 fi
+if [[ "$FPK_MGLRU" == "1" ]]; then
+  grep -qx 'CONFIG_LRU_GEN_ENABLED=y' .config || {
+    echo "ERROR: la variante FPK performance requiere CONFIG_LRU_GEN_ENABLED=y." >&2
+    exit 1
+  }
+fi
 
 for fs in EXT4_FS F2FS_FS EROFS_FS; do
   grep -qx "CONFIG_${fs}=y" .config || {
@@ -342,7 +375,7 @@ done
 {
   printf 'mali_ddk=%s\n' "$MALI_DDK_CONFIG"
   printf 'mali_kbase=%s\n' "$MALI_KBASE_STATE"
-  for symbol in INPUT_TOUCHSCREEN_TCLMV2 SEC_INPUT_BOOSTER SND_SOC_SAMSUNG_ABOX SND_SOC_SAMSUNG_EXYNOS8835_AUDIO THERMAL CPU_FREQ_THERMAL DEVFREQ_THERMAL GPU_THERMAL EXYNOS_THERMAL_V2 EXYNOS_ACPM_THERMAL CPU_FREQ_GOV_SCHEDUTIL UCLAMP_TASK ENERGY_MODEL CPU_IDLE SCHED_EMS ZRAM ZSMALLOC; do
+  for symbol in INPUT_TOUCHSCREEN_TCLMV2 SEC_INPUT_BOOSTER SND_SOC_SAMSUNG_ABOX SND_SOC_SAMSUNG_EXYNOS8835_AUDIO THERMAL CPU_FREQ_THERMAL DEVFREQ_THERMAL GPU_THERMAL EXYNOS_THERMAL_V2 EXYNOS_ACPM_THERMAL CPU_FREQ_GOV_SCHEDUTIL UCLAMP_TASK ENERGY_MODEL CPU_IDLE SCHED_EMS LRU_GEN LRU_GEN_ENABLED ZRAM ZSMALLOC; do
     printf '%s=%s\n' "$symbol" "$(config_state "$symbol")"
   done
   for symbol in EXT4_FS F2FS_FS EROFS_FS EROFS_FS_ZIP; do
@@ -353,8 +386,8 @@ done
   printf 'undervolt=unsupported\n'
 } > "$D/native-stack.txt"
 
-printf 'android=%s\nsource_sha256=%s\nfpk=%s\nksu=%s\nksu_commit=%s\nbuilder=%s\nbuild_host=%s\nkbuild_build_timestamp=%s\nkernel_release=%s\n' \
-  "$AND" "$SRC_SHA" "$FPK" "$KSU" "$([[ "$KSU" == "1" ]] && echo "$KSU_COMMIT" || echo "-")" \
+printf 'android=%s\nsource_sha256=%s\nfpk=%s\nfpk_mglru_requested=%s\nfpk_mglru_enabled=%s\nksu=%s\nksu_commit=%s\nbuilder=%s\nbuild_host=%s\nkbuild_build_timestamp=%s\nkernel_release=%s\n' \
+  "$AND" "$SRC_SHA" "$FPK" "$FPK_MGLRU" "$(config_state LRU_GEN_ENABLED)" "$KSU" "$([[ "$KSU" == "1" ]] && echo "$KSU_COMMIT" || echo "-")" \
   "Ana Christy Vela" "ChristyGaming18" "$KBUILD_BUILD_TIMESTAMP" "$ACTUAL_KERNEL_RELEASE" > "$D/source.txt"
 
 (cd "$D" && find . -type f ! -name SHA256SUMS -exec sha256sum {} + | sort -k2 > SHA256SUMS)
