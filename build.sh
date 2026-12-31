@@ -206,15 +206,20 @@ DTBOS=(
   set -x
   make "${HOST_BUILD_ARGS[@]}" "${PAHOLE_ARG[@]}" s5e8835-a35xjvxx_defconfig
 
-  # Public kernel identity: keep the base 5.15.153 and append the FPK/social signature.
-  # 60 characters total, below Linux UTS_LEN=64. Build date remains dynamic below.
+  # Public kernel identity: preserve each Samsung source's own base kernel version
+  # (A15/A16/A17 may differ) and append the same FPK signature.
+  # The suffix is 52 characters; the final release must remain within Linux UTS_LEN=64.
   KERNEL_LOCALVERSION="-FPK-ChristyKernel(ChristyGaming18/christiandroid20)"
   [[ "${#KERNEL_LOCALVERSION}" -eq 52 ]] || {
     echo "ERROR: longitud inesperada de LOCALVERSION (${#KERNEL_LOCALVERSION})." >&2
     exit 1
   }
-  ./scripts/config --set-str LOCALVERSION "$KERNEL_LOCALVERSION"
+  # Pass LOCALVERSION through the Kbuild environment rather than hard-coding
+  # an Android-version-specific base such as 5.15.153 in the release check.
+  # Keep CONFIG_LOCALVERSION empty to prevent duplicate suffixes.
+  ./scripts/config --set-str LOCALVERSION ""
   ./scripts/config -d LOCALVERSION_AUTO
+  export LOCALVERSION="$KERNEL_LOCALVERSION"
 
   # Keep Android filesystems available at the earliest mount stage.
   for fs in EXT4_FS F2FS_FS EROFS_FS; do
@@ -301,9 +306,28 @@ DTBOS=(
     ./scripts/config -e KSU
     make "${HOST_BUILD_ARGS[@]}" olddefconfig
   fi
-  EXPECTED_KERNEL_RELEASE="$(make "${HOST_BUILD_ARGS[@]}" "${PAHOLE_ARG[@]}" kernelrelease)"
-  [[ "$EXPECTED_KERNEL_RELEASE" == 5.15.153-FPK-ChristyKernel\(ChristyGaming18/christiandroid20\) ]] || {
-    echo "ERROR: kernelrelease no coincide con la identidad solicitada: $EXPECTED_KERNEL_RELEASE" >&2
+  BASE_KERNEL_VERSION="$(make "${HOST_BUILD_ARGS[@]}" "${PAHOLE_ARG[@]}" kernelversion)"
+  [[ -n "$BASE_KERNEL_VERSION" ]] || {
+    echo "ERROR: no se pudo detectar la versión base del kernel Samsung." >&2
+    exit 1
+  }
+  grep -Fqx 'CONFIG_LOCALVERSION=""' .config || {
+    echo "ERROR: CONFIG_LOCALVERSION no está vacío; se cancela para evitar una identidad duplicada." >&2
+    grep '^CONFIG_LOCALVERSION' .config >&2 || true
+    exit 1
+  }
+  EXPECTED_KERNEL_RELEASE="${BASE_KERNEL_VERSION}${KERNEL_LOCALVERSION}"
+  ACTUAL_CONFIGURED_RELEASE="$(make "${HOST_BUILD_ARGS[@]}" "${PAHOLE_ARG[@]}" kernelrelease)"
+  [[ "$ACTUAL_CONFIGURED_RELEASE" == "$EXPECTED_KERNEL_RELEASE" ]] || {
+    echo "ERROR: kernelrelease no coincide con la identidad FPK solicitada." >&2
+    echo "Base Samsung detectada: $BASE_KERNEL_VERSION" >&2
+    echo "Esperado: $EXPECTED_KERNEL_RELEASE" >&2
+    echo "Obtenido: $ACTUAL_CONFIGURED_RELEASE" >&2
+    echo "Comprueba LOCALVERSION y el .config de esta fuente." >&2
+    exit 1
+  }
+  [[ "$EXPECTED_KERNEL_RELEASE" == *"-FPK-ChristyKernel(ChristyGaming18/christiandroid20)" ]] || {
+    echo "ERROR: falta el sufijo de identidad FPK: $EXPECTED_KERNEL_RELEASE" >&2
     exit 1
   }
   [[ "${#EXPECTED_KERNEL_RELEASE}" -le 64 ]] || {
