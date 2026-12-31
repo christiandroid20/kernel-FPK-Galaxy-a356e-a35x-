@@ -181,12 +181,11 @@ if not p.is_file():
     raise SystemExit("ERROR: no existe scripts/mkcompile_h en la fuente Samsung; revisar el flujo de build.")
 s = p.read_text(encoding="utf-8")
 needle = 'UTS_VERSION="$(echo $UTS_VERSION $CONFIG_FLAGS $TIMESTAMP | cut -b -$UTS_LEN)"'
-replacement = 'UTS_VERSION="$(echo $UTS_VERSION $CONFIG_FLAGS ChristyKernel $TIMESTAMP | cut -b -$UTS_LEN)"'
 if s.count(needle) != 1:
     raise SystemExit("ERROR: scripts/mkcompile_h no coincide exactamente con la estructura auditada; no se modifica.")
 if "ChristyKernel" in s:
-    raise SystemExit("ERROR: ChristyKernel ya aparece en mkcompile_h; revisar posible doble inserción.")
-sample = "#1 SMP PREEMPT ChristyKernel Sun Dec 27 14:17:00 CST 2026"
+    raise SystemExit("ERROR: mkcompile_h ya contiene una marca ChristyKernel inesperada.")
+sample = "#1 SMP PREEMPT Sun Dec 27 14:17:00 CST 2026"
 if len(sample) > 64:
     raise SystemExit(f"ERROR: UTS_VERSION excedería 64 caracteres ({len(sample)}).")
 # El ZIP oficial puede marcar scripts como solo lectura; habilitar escritura
@@ -208,6 +207,16 @@ DTBOS=(
 {
   set -x
   make "${HOST_BUILD_ARGS[@]}" "${PAHOLE_ARG[@]}" s5e8835-a35xjvxx_defconfig
+
+  # Public kernel identity: keep the base 5.15.153 and append the FPK/social signature.
+  # 60 characters total, below Linux UTS_LEN=64. Build date remains dynamic below.
+  KERNEL_LOCALVERSION="-FPK-ChristyKernel(ChristyGaming18/christiandroid20)"
+  [[ "${#KERNEL_LOCALVERSION}" -eq 52 ]] || {
+    echo "ERROR: longitud inesperada de LOCALVERSION (${#KERNEL_LOCALVERSION})." >&2
+    exit 1
+  }
+  ./scripts/config --set-str LOCALVERSION "$KERNEL_LOCALVERSION"
+  ./scripts/config -d LOCALVERSION_AUTO
 
   # Keep Android filesystems available at the earliest mount stage.
   for fs in EXT4_FS F2FS_FS EROFS_FS; do
@@ -241,6 +250,14 @@ DTBOS=(
     make "${HOST_BUILD_ARGS[@]}" olddefconfig
   fi
   EXPECTED_KERNEL_RELEASE="$(make "${HOST_BUILD_ARGS[@]}" "${PAHOLE_ARG[@]}" kernelrelease)"
+  [[ "$EXPECTED_KERNEL_RELEASE" == 5.15.153-FPK-ChristyKernel\(ChristyGaming18/christiandroid20\) ]] || {
+    echo "ERROR: kernelrelease no coincide con la identidad solicitada: $EXPECTED_KERNEL_RELEASE" >&2
+    exit 1
+  }
+  [[ "${#EXPECTED_KERNEL_RELEASE}" -le 64 ]] || {
+    echo "ERROR: kernelrelease supera UTS_LEN=64 (${#EXPECTED_KERNEL_RELEASE})." >&2
+    exit 1
+  }
   make "${HOST_BUILD_ARGS[@]}" "${PAHOLE_ARG[@]}" -j"$(nproc)"
   ACTUAL_KERNEL_RELEASE="$(cat include/config/kernel.release)"
   [[ "$ACTUAL_KERNEL_RELEASE" == "$EXPECTED_KERNEL_RELEASE" ]] || {
@@ -259,8 +276,8 @@ match = re.search(r'^#define UTS_VERSION "([^"]*)"$', text, re.M)
 if not match:
     raise SystemExit("ERROR: compile.h no contiene UTS_VERSION")
 value = match.group(1)
-if " ChristyKernel " not in value:
-    raise SystemExit("ERROR: UTS_VERSION no contiene la marca ChristyKernel.")
+if "ChristyKernel" in value:
+    raise SystemExit("ERROR: la firma del kernel debe aparecer en uname -r, no duplicada en uname -v.")
 if not value.endswith(sys.argv[2]):
     raise SystemExit("ERROR: UTS_VERSION no termina con el timestamp dinámico de esta compilación.")
 if len(value.encode("ascii")) > 64:
