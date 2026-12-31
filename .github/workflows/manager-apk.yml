@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - work/fpk-integration-audit
+      - fix/android15-sysroot-toolchain
     paths:
       - "app/**"
       - "build.gradle"
@@ -32,12 +33,18 @@ jobs:
           packages: platform-tools
       - name: Install Android SDK
         run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - name: Run rootless kernel identity tests
+        run: |
+          set -euo pipefail
+          mkdir -p build/classes
+          javac --release 8 -d build/classes app/src/io/fpk/manager/Core.java app/test/CoreTest.java
+          java -cp build/classes CoreTest
       - name: Assemble debug APK
         run: gradle --no-daemon :app:assembleDebug
       - name: Upload unsigned debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: FPK-Manager-0.4.0-dev-debug
+          name: FPK-Manager-0.5.0-dev-debug
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14

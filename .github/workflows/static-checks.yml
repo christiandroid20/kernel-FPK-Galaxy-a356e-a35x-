@@ -21,7 +21,8 @@ jobs:
       - name: Check Python and workflow YAML syntax
         run: |
           set -euo pipefail
-          python3 -m py_compile check_modules.py
+          python3 -m py_compile check_modules.py tools/verify_mkcompile.py
+          python3 tools/verify_mkcompile.py --self-test
           ruby -e 'require "yaml"; YAML.load_file(".github/workflows/kernel-build.yml"); YAML.load_file(".github/workflows/manager-apk.yml"); YAML.load_file(".github/workflows/static-checks.yml")'
       - name: Compile and run rootless Java core tests
         run: |

@@ -21,7 +21,7 @@ if ! grep -Fxq 'Kernel.tar.gz' <<< "$ZIP_ENTRIES"; then
 fi
 W=$(realpath -m "$2")
 HERE=$(dirname "$(realpath "$0")")
-FPK=${FPK:-0}
+FPK=${FPK:-1}
 KSU=${KSU:-0}
 case "$FPK" in 0|1) ;; *) echo "ERROR: FPK debe ser 0 o 1" >&2; exit 2;; esac
 case "$KSU" in 0|1) ;; *) echo "ERROR: KSU debe ser 0 o 1" >&2; exit 2;; esac
@@ -63,9 +63,11 @@ fetch() {
 
 # Clang r450784d indicado por README_Kernel.txt de Samsung Android 15/16/17.
 CLANG_REF=${CLANG_REF:-4bb6424cb1615af408ae80871131f4da8c4ddadf}
-KBUILD_REF=${KBUILD_REF:-master-kernel-build-2022}
-BTOOLS_REF=${BTOOLS_REF:-master-kernel-build-2022}
-KBTOOLS_REF=${KBTOOLS_REF:-master-kernel-build-2022}
+KBUILD_REF=${KBUILD_REF:-6be7c7a5fe1b68d5d0cf4b5942290a1be14d34f6}
+BTOOLS_REF=${BTOOLS_REF:-f6813860e16b2fa1461a15e7b8a3127dfdee021a}
+KBTOOLS_REF=${KBTOOLS_REF:-083e34d8c2c4239be4967172427268c267585951}
+# El enlace build-tools/sysroot del repositorio kernel/build apunta a este prebuilt.
+SYSROOT_REF=${SYSROOT_REF:-007101a451907c5369db5002ddf7b14dcefb7864}
 G=https://android.googlesource.com
 CL=$T/clang/host/linux-x86/clang-r450784d
 mkdir -p "$CL"
@@ -74,12 +76,22 @@ printf 'clang-r450784d %s\n' "$CLANG_REF" > "$D/toolchain-commits.txt"
 fetch kernel/build "$KBUILD_REF" "$T/build/kernel"
 fetch platform/prebuilts/build-tools "$BTOOLS_REF" "$T/prebuilts/build-tools"
 fetch kernel/prebuilts/build-tools "$KBTOOLS_REF" "$T/prebuilts/kernel-build-tools"
+fetch platform/prebuilts/gcc/linux-x86/host/x86_64-linux-glibc2.17-4.8 \
+  "$SYSROOT_REF" "$T/prebuilts/gcc/linux-x86/host/x86_64-linux-glibc2.17-4.8"
 
+SYSROOT="$T/build/kernel/build-tools/sysroot"
+EXPECTED_SYSROOT="$T/prebuilts/gcc/linux-x86/host/x86_64-linux-glibc2.17-4.8/sysroot"
 for d in "$T/build/kernel/build-tools/path/linux-x86" \
-         "$T/build/kernel/build-tools/sysroot" \
+         "$SYSROOT" \
          "$T/prebuilts/kernel-build-tools/linux-x86/include"; do
-  [[ -d "$d" ]] || { echo "ERROR: falta componente oficial: $d" >&2; exit 1; }
+  [[ -d "$d" ]] || { echo "ERROR: falta componente oficial o enlace no resuelto: $d" >&2; exit 1; }
 done
+[[ "$(realpath "$SYSROOT")" == "$(realpath "$EXPECTED_SYSROOT")" ]] || {
+  echo "ERROR: sysroot no apunta al prebuilt oficial esperado." >&2
+  echo "Esperado: $EXPECTED_SYSROOT" >&2
+  echo "Encontrado: $(realpath "$SYSROOT")" >&2
+  exit 1
+}
 "$CL/bin/clang" --version | tee "$D/compiler.txt" | grep -q 'r450784d'
 
 cd "$W/src"
@@ -120,13 +132,50 @@ if [[ "$KSU" == "1" ]]; then
   ensure_kconfig_source drivers/Kconfig 'source "drivers/kernelsu/Kconfig"'
 fi
 
-export PATH="$CL/bin:$T/build/kernel/build-tools/path/linux-x86:$PATH"
+export PATH="$CL/bin:/usr/bin:$T/build/kernel/build-tools/path/linux-x86:$PATH"
 KBT=$T/prebuilts/kernel-build-tools/linux-x86
-export HOSTCFLAGS="--sysroot=$T/build/kernel/build-tools/sysroot -I$KBT/include"
-export HOSTLDFLAGS="--sysroot=$T/build/kernel/build-tools/sysroot -Wl,-rpath,$KBT/lib64 -L $KBT/lib64 -fuse-ld=lld --rtlib=compiler-rt"
+# Las herramientas HOSTCC/HOSTLD (fixdep, DTC, scripts auxiliares) se ejecutan
+# sobre Ubuntu, no dentro del sysroot de Android. Forzar --sysroot aquí mezcla
+# headers glibc del prebuilt Android con los del runner y rompe yaml.h/timesize.h.
+# El sysroot oficial se conserva y valida arriba para las herramientas Android,
+# pero no se inyecta en las compilaciones de herramientas host.
+[[ -r /usr/include/yaml.h ]] || { echo "ERROR: falta /usr/include/yaml.h; instala libyaml-dev" >&2; exit 1; }
+[[ -r /usr/include/x86_64-linux-gnu/bits/timesize.h ]] || {
+  echo "ERROR: faltan headers multiarch de glibc del runner (bits/timesize.h)" >&2
+  exit 1
+}
+command -v pkg-config >/dev/null || { echo "ERROR: falta pkg-config" >&2; exit 1; }
+pkg-config --exists yaml-0.1 || { echo "ERROR: pkg-config no encuentra yaml-0.1; revisa libyaml-dev" >&2; exit 1; }
+export PKG_CONFIG=/usr/bin/pkg-config
+# Las herramientas host deben ser binarios nativos de Ubuntu. No usar el
+# Clang Android ni el sysroot Android para fixdep, scripts y utilidades host.
+unset HOSTCFLAGS HOSTLDFLAGS HOSTCXXFLAGS KBUILD_HOSTCFLAGS KBUILD_HOSTLDFLAGS
+unset HERMETIC_TOOLCHAIN
+HOSTCC_BIN=/usr/bin/gcc
+HOSTCXX_BIN=/usr/bin/g++
+HOSTLD_BIN=/usr/bin/gcc
+for tool in "$HOSTCC_BIN" "$HOSTCXX_BIN" "$HOSTLD_BIN"; do
+  [[ -x "$tool" ]] || { echo "ERROR: falta herramienta host: $tool" >&2; exit 1; }
+done
+printf '#include <sys/types.h>\n#include <yaml.h>\nint main(void){return 0;}\n' |
+  "$HOSTCC_BIN" -x c -fsyntax-only -
+"$HOSTCC_BIN" --version | tee -a "$D/compiler.txt"
+HOST_BUILD_ARGS=("HOSTCC=$HOSTCC_BIN" "HOSTCXX=$HOSTCXX_BIN" "HOSTLD=$HOSTLD_BIN")
 export DTC_FLAGS="-@" PLATFORM_VERSION=13 ANDROID_MAJOR_VERSION=t LLVM=1 DEPMOD=depmod ARCH=arm64 TARGET_SOC=s5e8835
-export KBUILD_BUILD_TIMESTAMP="2025-06-05 00:00:00 UTC"
-export KBUILD_BUILD_USER=fpk KBUILD_BUILD_HOST=fpk
+# La marca temporal debe ser real y local; SOURCE_DATE_EPOCH no debe fijarla.
+unset SOURCE_DATE_EPOCH
+if ! TZ=America/Mexico_City date '+%a %b %e %T %Z %Y' >/dev/null 2>&1; then
+  echo "ERROR: el entorno no tiene la zona horaria America/Mexico_City" >&2
+  exit 1
+fi
+export KBUILD_BUILD_TIMESTAMP="$(LC_ALL=C TZ=America/Mexico_City date '+%a %b %e %T %Z %Y')"
+[[ -n "$KBUILD_BUILD_TIMESTAMP" ]] || { echo "ERROR: no se pudo generar KBUILD_BUILD_TIMESTAMP" >&2; exit 1; }
+echo "KBUILD_BUILD_TIMESTAMP=$KBUILD_BUILD_TIMESTAMP"
+
+# Validate Samsung's timestamp generator without mutating the downloaded source.
+# Kernel identity is carried only by LOCALVERSION; uname -v keeps its dynamic timestamp.
+python3 "$HERE/tools/verify_mkcompile.py" "$W/src/scripts/mkcompile_h"
+export KBUILD_BUILD_USER="Ana Christy Vela" KBUILD_BUILD_HOST="ChristyGaming18"
 
 PAHOLE_ARG=()
 [[ -x "$KBT/bin/pahole" ]] && PAHOLE_ARG=(PAHOLE="$KBT/bin/pahole")
@@ -138,19 +187,93 @@ DTBOS=(
 
 {
   set -x
-  make "${PAHOLE_ARG[@]}" s5e8835-a35xjvxx_defconfig
+  make "${HOST_BUILD_ARGS[@]}" "${PAHOLE_ARG[@]}" s5e8835-a35xjvxx_defconfig
+
+  # Public kernel identity: keep the base 5.15.153 and append the FPK/social signature.
+  # 60 characters total, below Linux UTS_LEN=64. Build date remains dynamic below.
+  KERNEL_LOCALVERSION="-FPK-ChristyKernel(ChristyGaming18/christiandroid20)"
+  [[ "${#KERNEL_LOCALVERSION}" -eq 52 ]] || {
+    echo "ERROR: longitud inesperada de LOCALVERSION (${#KERNEL_LOCALVERSION})." >&2
+    exit 1
+  }
+  ./scripts/config --set-str LOCALVERSION "$KERNEL_LOCALVERSION"
+  ./scripts/config -d LOCALVERSION_AUTO
+
+  # Keep Android filesystems available at the earliest mount stage.
+  for fs in EXT4_FS F2FS_FS EROFS_FS; do
+    ./scripts/config -e "$fs"
+  done
+  EROFS_ZIP_OPTION=0
+  if [[ -f fs/erofs/Kconfig ]] && grep -Eq '^[[:space:]]*config[[:space:]]+EROFS_FS_ZIP([[:space:]]|$)' fs/erofs/Kconfig; then
+    ./scripts/config -e EROFS_FS_ZIP
+    EROFS_ZIP_OPTION=1
+  fi
+  make "${HOST_BUILD_ARGS[@]}" "${PAHOLE_ARG[@]}" olddefconfig
+  for fs in EXT4_FS F2FS_FS EROFS_FS; do
+    grep -qx "CONFIG_${fs}=y" .config || {
+      echo "ERROR: CONFIG_${fs} debe quedar integrado (=y)." >&2
+      exit 1
+    }
+  done
+  if [[ "$EROFS_ZIP_OPTION" == "1" ]]; then
+    grep -qx 'CONFIG_EROFS_FS_ZIP=y' .config || {
+      echo "ERROR: EROFS ZIP está disponible pero no quedó habilitado." >&2
+      exit 1
+    }
+  fi
+
   if [[ "$FPK" == "1" ]]; then
     ./scripts/config -e FPK_CPU
-    make olddefconfig
+    make "${HOST_BUILD_ARGS[@]}" olddefconfig
   fi
   if [[ "$KSU" == "1" ]]; then
     ./scripts/config -e KSU
-    make olddefconfig
+    make "${HOST_BUILD_ARGS[@]}" olddefconfig
   fi
-  make "${PAHOLE_ARG[@]}" -j"$(nproc)"
-  make "${PAHOLE_ARG[@]}" "${DTBOS[@]}"
+  EXPECTED_KERNEL_RELEASE="$(make "${HOST_BUILD_ARGS[@]}" "${PAHOLE_ARG[@]}" kernelrelease)"
+  [[ "$EXPECTED_KERNEL_RELEASE" == 5.15.153-FPK-ChristyKernel\(ChristyGaming18/christiandroid20\) ]] || {
+    echo "ERROR: kernelrelease no coincide con la identidad solicitada: $EXPECTED_KERNEL_RELEASE" >&2
+    exit 1
+  }
+  [[ "${#EXPECTED_KERNEL_RELEASE}" -le 64 ]] || {
+    echo "ERROR: kernelrelease supera UTS_LEN=64 (${#EXPECTED_KERNEL_RELEASE})." >&2
+    exit 1
+  }
+  make "${HOST_BUILD_ARGS[@]}" "${PAHOLE_ARG[@]}" -j"$(nproc)"
+  ACTUAL_KERNEL_RELEASE="$(cat include/config/kernel.release)"
+  [[ "$ACTUAL_KERNEL_RELEASE" == "$EXPECTED_KERNEL_RELEASE" ]] || {
+    echo "ERROR: kernel.release cambió durante la compilación." >&2
+    echo "Esperado: $EXPECTED_KERNEL_RELEASE" >&2
+    echo "Actual:   $ACTUAL_KERNEL_RELEASE" >&2
+    exit 1
+  }
+  python3 - include/generated/compile.h "$KBUILD_BUILD_TIMESTAMP" <<'PY'
+import pathlib, re, sys
+path = pathlib.Path(sys.argv[1])
+if not path.is_file():
+    raise SystemExit("ERROR: falta include/generated/compile.h")
+text = path.read_text(encoding="utf-8")
+match = re.search(r'^#define UTS_VERSION "([^"]*)"$', text, re.M)
+if not match:
+    raise SystemExit("ERROR: compile.h no contiene UTS_VERSION")
+value = match.group(1)
+if "ChristyKernel" in value:
+    raise SystemExit("ERROR: la firma del kernel debe aparecer en uname -r, no duplicada en uname -v.")
+if not value.endswith(sys.argv[2]):
+    raise SystemExit("ERROR: UTS_VERSION no termina con el timestamp dinámico de esta compilación.")
+if len(value.encode("ascii")) > 64:
+    raise SystemExit(f"ERROR: UTS_VERSION excede 64 bytes ({len(value)}).")
+print("UTS_VERSION verificado:", value)
+print("UTS_VERSION bytes:", len(value.encode("ascii")))
+PY
+  make "${HOST_BUILD_ARGS[@]}" "${PAHOLE_ARG[@]}" "${DTBOS[@]}"
   set +x
 } 2>&1 | tee "$D/build.log"
+
+# The build group is piped through tee, so its variables live in a subshell.
+# Re-read kernel.release in the parent shell before writing source.txt.
+ACTUAL_KERNEL_RELEASE="$(cat include/config/kernel.release)"
+[[ -n "$ACTUAL_KERNEL_RELEASE" ]] || { echo "ERROR: kernel.release vacío tras compilar." >&2; exit 1; }
 
 for s in UH RKP KDP_CRED CFI_CLANG LTO_CLANG_THIN SECURITY_SELINUX SECURITY_DEFEX PROCA FIVE; do
   grep -q "^CONFIG_$s=y" .config || { echo "ERROR: falta CONFIG_$s" >&2; exit 1; }
@@ -164,20 +287,76 @@ if [[ "$FPK" == "1" ]]; then
   grep -q '^CONFIG_FPK_CPU=y' .config || { echo "ERROR: FPK_CPU no quedó activo" >&2; exit 1; }
 fi
 
+for fs in EXT4_FS F2FS_FS EROFS_FS; do
+  grep -qx "CONFIG_${fs}=y" .config || {
+    echo "ERROR: falta CONFIG_${fs}=y en el .config final." >&2
+    exit 1
+  }
+done
+if ! grep -Eq '^CONFIG_MALI_DDK_VALHALL_[A-Za-z0-9_]+=y$' .config; then
+  echo "ERROR: falta el DDK Mali Valhall Samsung." >&2
+  exit 1
+fi
+
+config_state() {
+  local symbol="$1"
+  if grep -qx "CONFIG_${symbol}=y" .config; then
+    echo y
+  elif grep -qx "CONFIG_${symbol}=m" .config; then
+    echo m
+  else
+    echo n
+  fi
+}
+
+MALI_DDK_CONFIG="$(grep -E '^CONFIG_MALI_DDK_VALHALL_[A-Za-z0-9_]+=y$' .config | cut -d= -f1 | paste -sd, -)"
+MALI_KBASE_STATE="$(config_state MALI_MIDGARD)"
+if [[ "$MALI_KBASE_STATE" != "y" && "$MALI_KBASE_STATE" != "m" ]]; then
+  echo "ERROR: falta el driver Mali kbase/Midgard Samsung." >&2
+  exit 1
+fi
+
 B=arch/arm64/boot
 [[ -s "$B/Image" ]] || { echo "ERROR: falta Image" >&2; exit 1; }
 [[ "$(od -An -c -j56 -N4 "$B/Image" | tr -d ' ')" == "ARMd" ]] ||
   { echo "ERROR: Image no es ARM64" >&2; exit 1; }
-cp "$B/Image" .config Module.symvers System.map "$D/"
-cp "$B/dts/exynos/s5e8835.dtb" "$D/"
-for f in "${DTBOS[@]}"; do cp "$B/dts/$f" "$D/dtbo/"; done
+[[ -s "$B/dts/exynos/s5e8835.dtb" ]] || {
+  echo "ERROR: falta el DTB principal s5e8835." >&2
+  exit 1
+}
+for f in "${DTBOS[@]}"; do
+  [[ -s "$B/dts/$f" ]] || { echo "ERROR: falta DTBO: $f" >&2; exit 1; }
+done
+
 while IFS= read -r -d '' module; do
   cp --parents "$module" "$D/modules/"
 done < <(find . -path ./toolchain -prune -o -name '*.ko' -print0)
 [[ -n "$(ls -A "$D/modules")" ]] || { echo "ERROR: no hay módulos" >&2; exit 1; }
 
-printf 'android=%s\nsource_sha256=%s\nfpk=%s\nksu=%s\nksu_commit=%s\n' \
-  "$AND" "$SRC_SHA" "$FPK" "$KSU" "$([[ "$KSU" == "1" ]] && echo "$KSU_COMMIT" || echo "-")" > "$D/source.txt"
+cp "$B/Image" .config Module.symvers System.map include/generated/compile.h include/config/kernel.release "$D/"
+cp "$B/dts/exynos/s5e8835.dtb" "$D/"
+for f in "${DTBOS[@]}"; do
+  cp "$B/dts/$f" "$D/dtbo/"
+done
+
+{
+  printf 'mali_ddk=%s\n' "$MALI_DDK_CONFIG"
+  printf 'mali_kbase=%s\n' "$MALI_KBASE_STATE"
+  for symbol in INPUT_TOUCHSCREEN_TCLMV2 SEC_INPUT_BOOSTER SND_SOC_SAMSUNG_ABOX SND_SOC_SAMSUNG_EXYNOS8835_AUDIO THERMAL CPU_FREQ_THERMAL DEVFREQ_THERMAL GPU_THERMAL EXYNOS_THERMAL_V2 EXYNOS_ACPM_THERMAL CPU_FREQ_GOV_SCHEDUTIL UCLAMP_TASK ENERGY_MODEL CPU_IDLE SCHED_EMS ZRAM ZSMALLOC; do
+    printf '%s=%s\n' "$symbol" "$(config_state "$symbol")"
+  done
+  for symbol in EXT4_FS F2FS_FS EROFS_FS EROFS_FS_ZIP; do
+    printf '%s=%s\n' "$symbol" "$(config_state "$symbol")"
+  done
+  printf 'game_booster=Samsung_native_untouched\n'
+  printf 'gpu_driver=Samsung_stock_unchanged\n'
+  printf 'undervolt=unsupported\n'
+} > "$D/native-stack.txt"
+
+printf 'android=%s\nsource_sha256=%s\nfpk=%s\nksu=%s\nksu_commit=%s\nbuilder=%s\nbuild_host=%s\nkbuild_build_timestamp=%s\nkernel_release=%s\n' \
+  "$AND" "$SRC_SHA" "$FPK" "$KSU" "$([[ "$KSU" == "1" ]] && echo "$KSU_COMMIT" || echo "-")" \
+  "Ana Christy Vela" "ChristyGaming18" "$KBUILD_BUILD_TIMESTAMP" "$ACTUAL_KERNEL_RELEASE" > "$D/source.txt"
+
 (cd "$D" && find . -type f ! -name SHA256SUMS -exec sha256sum {} + | sort -k2 > SHA256SUMS)
 echo "Build completada. Artefactos de compilación en: $D"
 echo "ATENCIÓN: los artefactos NO son instaladores flasheables."

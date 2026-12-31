@@ -33,8 +33,11 @@ Los ZIP oficiales Samsung no se incorporan al repositorio: superan el límite in
 ## Riesgos y defectos pendientes de cerrar
 
 ### Builder y CI
+- El fallo CI #10 de Android 15 stock ocurrió al compilar `scripts/basic/fixdep`: Clang estaba mezclando headers del sysroot Android con glibc del runner Ubuntu (`bits/timesize.h`).
+- Se corrigió `build.sh` para usar explícitamente GCC/G++ nativos de Ubuntu como `HOSTCC`, `HOSTCXX` y `HOSTLD`, manteniendo Clang r450784d para el código del kernel ARM64. La comprobación de headers/libyaml ahora se ejecuta con GCC host.
+- Esta corrección aún requiere una nueva ejecución de Actions; no se declara resuelto hasta que pase la compilación real.
+- El workflow ofrece selección independiente de Android 15/16/17/todas y perfil stock/custom; las tres versiones se ejecutan secuencialmente cuando se elige `all`.
 - Las referencias de repositorios de build-tools usan ramas móviles (`master-kernel-build-2022`); fijar commits solo después de una ejecución reproducible exitosa.
-- El workflow recibido usa una misma URL de fuente para su matriz stock/FPK/FPK+KSU. El SHA-256 impide mezclar accidentalmente una fuente no reconocida, pero la matriz no selecciona de forma independiente las tres versiones Android.
 - `check_modules.py` existe, pero el workflow recibido solo valida su sintaxis; no ejecuta una comparación real contra módulos extraídos del firmware.
 - El build exige que existan módulos `.ko`, pero no valida todavía la compatibilidad completa de módulos del firmware, CRC, símbolos requeridos y módulos protegidos.
 
@@ -59,6 +62,7 @@ Los ZIP oficiales Samsung no se incorporan al repositorio: superan el límite in
 - No existe evidencia de arranque en el SM-A356E para ninguna de las tres bases.
 - No se ha demostrado compatibilidad con One UI, AOSP, LineageOS o GSI.
 - No hay instalador flasheable verificado. El script `tools/package.sh` empaqueta artefactos de compilación, no genera un ZIP instalable.
+- Se añadió `tools/create_verification_bundle.py` y un paso CI para generar un ZIP de verificación **NO FLASHEABLE** por build, con manifest JSON, hashes, metadatos y checks de Image ARM64, DTBO, módulos, variante y KSU. Su primera ejecución de CI todavía debe validar el empaquetador en la práctica.
 - Falta obtener del firmware exacto boot/vendor_boot, vendor_dlkm, módulos, DTB/DTBO, AVB y versión de bootloader.
 
 ## Resultado

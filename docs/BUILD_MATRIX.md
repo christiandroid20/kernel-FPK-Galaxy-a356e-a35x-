@@ -33,3 +33,16 @@ El builder conserva referencias de Clang y herramientas Android; los refs móvil
 - [ ] Fijar los commits exactos de todos los build tools.
 - [ ] Validar el driver FPK CPU en las tres fuentes.
 - [ ] Crear empaquetado instalable solo después de identificar y verificar las particiones y la ruta de recuperación del firmware exacto.
+
+## Paquete de verificación automático
+
+Después de validar los artefactos, cada job crea un ZIP separado llamado
+`FPK-A35-VERIFY-...`. Es un paquete **NO FLASHEABLE** que incluye los artefactos
+crudos, `manifest.json`, hashes por archivo y el resultado de comprobaciones
+sobre la cabecera ARM64, módulos, DTBO, fuente Android, variante FPK y KSU
+desactivado. También se publica como un segundo artifact de Actions junto a los
+artefactos de compilación originales.
+
+Este paquete facilita auditorías y comparación entre builds; no es un recovery
+ZIP, AnyKernel, boot.img, Odin TAR ni TAR.MD5. Una ejecución exitosa no certifica
+que el kernel arranque en el firmware instalado.
