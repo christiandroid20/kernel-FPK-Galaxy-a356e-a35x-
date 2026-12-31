@@ -46,7 +46,12 @@ En GitHub Actions → **FPK A35 kernel builder** → Run workflow:
 
 El script acepta únicamente los tres ZIP Samsung registrados por SHA-256. La ejecución valida que la versión elegida coincida con la fuente descargada. Android 15 ya cuenta con una ejecución de Actions exitosa; Android 16 y 17 quedan habilitados para compilación y deben superar su propia ejecución antes de considerarse validados. El script comprueba que EXT4/F2FS/EROFS queden integrados (=y), que el DDK Mali Valhall y kbase Samsung sigan presentes, que la identidad ChristyKernel sea correcta y que las protecciones Samsung permanezcan activas.
 
-El artefacto de verificación es **NO FLASHABLE**. No es ZIP de recovery, boot.img ni paquete Odin.
+El workflow genera dos artefactos separados:
+
+- **ChristyKernel-FPK-Android-XX-SM-A356E-...zip**: instalador de recovery AnyKernel3 para SM-A356E/a35x. Comprueba la configuración FPK sin root, verifica hashes, incorpora `Image` y el DTB s5e8835, comprueba el dispositivo y reemplaza kernel/DTB en la partición `boot` preservando el ramdisk y encabezado de la imagen instalada. No modifica vbmeta, vendor_boot, dtbo, módem ni firmware.
+- **FPK-A35-VERIFY-...zip**: bundle diagnóstico **NO FLASHABLE**, solo para auditoría y comparación de artefactos.
+
+El AnyKernel3 se genera desde un commit upstream fijado y su ZIP se prueba estructuralmente (`unzip -t`, presencia de `anykernel.sh`, `Image`, `dtb` y herramientas AK3). La generación del ZIP no equivale a una nueva prueba de instalación en el teléfono. Conserva un boot stock de recuperación antes de probarlo. El workflow todavía no genera un `boot.img` descargable: para eso hace falta una imagen base extraída del firmware exacto que tengas instalado; no se debe reutilizar una base de otra versión Android/bootloader.
 
 ## Alcance de v2
 
