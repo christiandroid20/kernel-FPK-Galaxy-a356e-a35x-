@@ -86,6 +86,7 @@ jobs:
           set -euo pipefail
           bash -n build.sh
           python3 -m py_compile tools/create_verification_bundle.py
+          bash -n tools/create_anykernel3.sh
 
       - name: Download and verify Samsung source
         env:
@@ -145,6 +146,29 @@ jobs:
           grep -qx "android=$EXPECTED_ANDROID" "$DETECTED_FILE"
           grep -qx "fpk=$EXPECTED_FPK" "$DETECTED_FILE"
           grep -qx "ksu=0" "$DETECTED_FILE"
+
+      - name: Create flashable AnyKernel3 recovery ZIP
+        if: success()
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/fpk-flashable"
+          bash tools/create_anykernel3.sh \
+            "$RUNNER_TEMP/fpk-work/dist" \
+            "$RUNNER_TEMP/fpk-flashable/ChristyKernel-FPK-Android-${{ matrix.android }}-SM-A356E-run-${{ github.run_id }}.zip" \
+            --android "${{ matrix.android }}" \
+            --variant "${{ inputs.variant || 'fpk-stock' }}"
+
+      - name: Upload flashable AnyKernel3 ZIP
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: christykernel-anykernel3-android-${{ matrix.android }}-sm-a356e-${{ github.run_number }}
+          path: |
+            ${{ runner.temp }}/fpk-flashable/*.zip
+            ${{ runner.temp }}/fpk-flashable/*.sha256
+          if-no-files-found: error
+          retention-days: 30
 
       - name: Create non-flashable verification bundle
         if: success()
