@@ -12,7 +12,8 @@ PATTERNS = {
     "Mali DDK / kbase": re.compile(r"MALI_RELEASE_NAME|MALI_DDK|CONFIG_MALI_|mali_kbase|kbase"),
     "Exynos GPU DVFS": re.compile(r"gpu_dvfs_governor|gpex_dvfs|gpexbe_clock|highspeed_clock|highspeed_load|cal_dfs_get_rate_asv_table"),
 }
-TEXT_SUFFIXES = {".c", ".h", ".dts", ".dtsi", ".Kconfig", ".mk"}
+TEXT_SUFFIXES = {".c", ".h", ".dts", ".dtsi", ".mk"}
+TEXT_NAMES = {"Makefile", "Kconfig"}
 
 def digest(path: Path) -> str:
     h = hashlib.sha256()
@@ -32,18 +33,22 @@ def main() -> int:
 
     gpu_root = root / "drivers/gpu/arm"
     candidates = []
-    for path in root.rglob("*"):
-        if not path.is_file() or path.suffix not in TEXT_SUFFIXES:
+    scan_roots = [root / "arch/arm64/boot/dts", gpu_root]
+    for scan_root in scan_roots:
+        if not scan_root.is_dir():
             continue
-        try:
-            if path.stat().st_size > 8 * 1024 * 1024:
+        for path in scan_root.rglob("*"):
+            if not path.is_file() or (path.suffix not in TEXT_SUFFIXES and path.name not in TEXT_NAMES):
                 continue
-            data = path.read_text(encoding="utf-8", errors="replace")
-        except OSError:
-            continue
-        found = [name for name, pattern in PATTERNS.items() if pattern.search(data)]
-        if found:
-            candidates.append((path, data.splitlines(), found))
+            try:
+                if path.stat().st_size > 8 * 1024 * 1024:
+                    continue
+                data = path.read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                continue
+            found = [name for name, pattern in PATTERNS.items() if pattern.search(data)]
+            if found:
+                candidates.append((path, data.splitlines(), found))
 
     dts_hits = [(p, lines, found) for p, lines, found in candidates
                 if "GPU device-tree" in found and (p.suffix in {".dts", ".dtsi"})]
