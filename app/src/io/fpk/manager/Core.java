@@ -14,13 +14,13 @@ public final class Core {
     public static final class Snapshot {
         public final String kernel, cpuFrequency, gpuFrequency, temperature;
         public final String cpuProfile, cpuCapabilities, gpuInfo;
-        public final boolean fpkPresent, gpuPresent;
+        public final boolean fpkPresent, fpkCpuAvailable, gpuPresent;
         public final int cpuUsage, cpuCores;
         Snapshot(String k, String cf, String gf, String t, String p, String c,
-                 String g, boolean f, boolean gpu, int usage, int cores) {
+                 String g, boolean f, boolean fpkCpu, boolean gpu, int usage, int cores) {
             kernel=k; cpuFrequency=cf; gpuFrequency=gf; temperature=t;
             cpuProfile=p; cpuCapabilities=c; gpuInfo=g;
-            fpkPresent=f; gpuPresent=gpu; cpuUsage=usage; cpuCores=cores;
+            fpkPresent=f; fpkCpuAvailable=fpkCpu; gpuPresent=gpu; cpuUsage=usage; cpuCores=cores;
         }
     }
 
@@ -109,7 +109,17 @@ public final class Core {
                 "No disponible".equals(hottestName) ? "" : " · "+hottestName);
     }
 
+    /** Exact, rootless identity marker embedded in UTS_VERSION. */
+    public static boolean hasFpkIdentity(String unameVersion) {
+        return unameVersion != null && unameVersion.contains(" ChristyKernel ");
+    }
+
+    /** Keep the no-argument overload for host-side tests and diagnostics. */
     public static Snapshot inspect() {
+        return inspect(null, null);
+    }
+
+    public static Snapshot inspect(String unameRelease, String unameVersion) {
         String p=read("/sys/kernel/fpk/profile");
         String c=read("/sys/kernel/fpk/capabilities");
         String g=first("/sys/class/kgsl/kgsl-3d0/gpuclk",
@@ -117,17 +127,21 @@ public final class Core {
             "/sys/devices/platform/11800000.mali/clock");
         String table=read("/sys/kernel/gpu/gpu_freq_table");
         String k=read("/proc/sys/kernel/osrelease");
-        boolean f=!"No disponible".equals(p) || !"No disponible".equals(c);
+        if ("No disponible".equals(k) && unameRelease != null && !unameRelease.trim().isEmpty())
+            k=unameRelease.trim();
+        boolean cpuInterface=!"No disponible".equals(p) && !"No disponible".equals(c);
+        boolean f=hasFpkIdentity(unameVersion) || cpuInterface;
         boolean gpu=!"No disponible".equals(g) || !"No disponible".equals(table);
         return new Snapshot(k,cpuFrequency(),g,temperature(),p,c,
             gpu ? ("Frecuencia: "+g+"\nTabla: "+table) : "No se encontró una interfaz GPU legible",
-            f,gpu,cpuUsage(),countCores());
+            f,cpuInterface,gpu,cpuUsage(),countCores());
     }
 
     public static String inventory(Snapshot s) {
         return "Kernel: "+s.kernel+"\nCPU: "+s.cpuUsage+"%\nNúcleos: "+s.cpuCores
             +"\nFrecuencia CPU: "+s.cpuFrequency+"\nTemperatura: "+s.temperature
-            +"\nInterfaz FPK: "+(s.fpkPresent?"detectada":"no detectada")
+            +"\nIdentidad FPK: "+(s.fpkPresent?"detectada":"no detectada")
+            +"\nInterfaz CPU FPK: "+(s.fpkCpuAvailable?"disponible":"no disponible")
             +"\nInterfaz GPU: "+(s.gpuPresent?"detectada":"no detectada")
             +"\n\nLecturas de solo lectura; no se modificó el sistema.";
     }

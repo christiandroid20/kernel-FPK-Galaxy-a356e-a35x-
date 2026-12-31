@@ -5,6 +5,8 @@ import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.os.BatteryManager;
+import android.system.Os;
+import android.system.StructUtsname;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -16,8 +18,6 @@ import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
-import android.widget.Spinner;
-import android.widget.ArrayAdapter;
 import android.widget.TextView;
 import java.util.Locale;
 
@@ -63,7 +63,7 @@ public class Main extends Activity {
         brand.addView(label("FPK  /  SYSTEM TOOL",10,true,theme.accent()));
         brand.addView(label("Kernel Manager",21,true,theme.primary()));
         header.addView(brand,new LinearLayout.LayoutParams(0,-2,1));
-        TextView version=label("BETA 0.4",10,true,theme.secondary());
+        TextView version=label("BETA 0.5",10,true,theme.secondary());
         header.addView(version);
         root.addView(header);
 
@@ -169,21 +169,29 @@ public class Main extends Activity {
         LinearLayout info=card(); gpuStatus=label("La disponibilidad depende del driver Mali y los permisos de lectura del firmware.",13,false,theme.primary()); info.addView(gpuStatus); addCard(info);
     }
     private void renderProfiles(){
-        section("Profiles  ♡","Perfiles locales y estado del kernel");
-        LinearLayout c=card(); c.addView(label("PERFIL DETECTADO",10,true,theme.accent()));
+        section("Profiles  ♡","Perfiles oficiales de ChristyKernel FPK v1");
+        LinearLayout c=card();
+        c.addView(label("ESTADO EN VIVO",10,true,theme.accent2()));
         fpkValue=label("Interfaz FPK: buscando…",15,true,theme.primary()); c.addView(fpkValue); gap(8);
-        c.addView(label("PRESELECCIÓN VISUAL",10,true,theme.accent2()));
-        Spinner spinner=new Spinner(this);
-        String[] choices={"Stock / Default","Balanced","Performance"};
-        ArrayAdapter<String> adapter=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,choices);
-        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item); spinner.setAdapter(adapter);
-        c.addView(spinner);
-        Button save=navButton("Guardar preferencia local");
-        save.setOnClickListener(v->{getSharedPreferences("fpk",MODE_PRIVATE).edit().putString("profile_draft",spinner.getSelectedItem().toString()).apply();
-            new AlertDialog.Builder(this).setTitle("Preferencia guardada").setMessage("Se guardó como selección local. No se aplicó al kernel: la interfaz FPK de escritura aún no está validada.").setPositiveButton("OK",null).show();});
-        c.addView(save); gap(8);
-        c.addView(label("La selección no cambia el rendimiento del teléfono. El control de aplicación permanecerá deshabilitado hasta validar una interfaz de kernel segura y específica.",12,false,theme.secondary()));
+        c.addView(label("GALAXY S MODE",12,true,theme.accent()));
+        c.addView(label("Permite llegar al OPP superior ya existente en la tabla de CPU. No añade overclock ni elimina límites térmicos.",12,false,theme.secondary())); gap(8);
+        c.addView(label("GAMING MODE",12,true,theme.accent()));
+        c.addView(label("CPU hasta el OPP superior. La GPU y la optimización de juegos siguen bajo el Game Booster original de Samsung.",12,false,theme.secondary())); gap(8);
+        c.addView(label("BALANCED MODE",12,true,theme.accent()));
+        c.addView(label("Perfil predeterminado y neutral: respeta schedutil, EMS y las políticas de energía y temperatura de Samsung.",12,false,theme.secondary())); gap(8);
+        c.addView(label("INTERACTIVE MODE",12,true,theme.accent()));
+        c.addView(label("Delega el impulso táctil al controlador input booster de Samsung; FPK no mantiene frecuencias mínimas artificiales.",12,false,theme.secondary())); gap(8);
+        c.addView(label("POWERSAVE MODE",12,true,theme.accent()));
+        c.addView(label("Limita la CPU al OPP válido inmediatamente inferior al máximo cuando la política expone más de un OPP.",12,false,theme.secondary())); gap(8);
+        c.addView(label("UNDERVOLT MODE",12,true,theme.accent()));
+        c.addView(label("No compatible en v1: no hay una interfaz de control de voltaje segura y validada. No se simula su aplicación.",12,false,theme.secondary())); gap(10);
+        c.addView(label("SOLO LECTURA",11,true,theme.accent()));
+        c.addView(label("El Manager muestra el estado y las capacidades publicadas por el kernel. No aplica perfiles ni escribe en sysfs; el backend privilegiado queda fuera de v1.",12,false,theme.secondary()));
         addCard(c);
+        LinearLayout nativeStack=card();
+        nativeStack.addView(label("SAMSUNG NATIVE STACK",10,true,theme.accent2()));
+        nativeStack.addView(label("Game Booster original: conservado. Driver Mali original: conservado para FPK v1. Mejoras Vulkan/OpenGL: evaluación separada para FPK v2. Audio, controles térmicos y respuesta táctil permanecen en las implementaciones Samsung.",12,false,theme.secondary()));
+        addCard(nativeStack);
     }
     private void renderKernel(){
         section("Kernel lab","Información del sistema · diagnóstico");
@@ -208,7 +216,13 @@ public class Main extends Activity {
     private void refresh(){
         if(updating || page==null)return; updating=true;
         new Thread(()->{
-            Core.Snapshot s=Core.inspect();
+            String unameRelease=null, unameVersion=null;
+            try {
+                StructUtsname uts=Os.uname();
+                unameRelease=uts.release;
+                unameVersion=uts.version;
+            } catch (Exception ignored) {}
+            Core.Snapshot s=Core.inspect(unameRelease,unameVersion);
             Intent battery=registerReceiver(null,new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
             int level=battery==null?-1:battery.getIntExtra(BatteryManager.EXTRA_LEVEL,-1);
             int scale=battery==null?100:battery.getIntExtra(BatteryManager.EXTRA_SCALE,100);
@@ -228,7 +242,7 @@ public class Main extends Activity {
                 String dev=Build.MANUFACTURER+" "+Build.MODEL+"\nAndroid "+Build.VERSION.RELEASE+" · API "+Build.VERSION.SDK_INT;
                 if(deviceValue!=null)deviceValue.setText(dev);
                 if(kernelValue!=null)kernelValue.setText("Linux "+s.kernel);
-                if(fpkValue!=null)fpkValue.setText("FPK CPU: "+(s.fpkPresent?"interfaz detectada":"no detectada")+"\nPerfil: "+s.cpuProfile+"\nCapacidades: "+s.cpuCapabilities);
+                if(fpkValue!=null)fpkValue.setText((s.fpkPresent?"ChristyKernel detectado":"FPK no detectado")+"\nInterfaz CPU: "+(s.fpkCpuAvailable?"disponible":"no disponible")+"\nPerfil: "+s.cpuProfile+"\nCapacidades: "+s.cpuCapabilities);
                 if(gpuStatus!=null)gpuStatus.setText("GPU: "+(s.gpuPresent?"interfaz de lectura detectada":"interfaz no disponible"));
                 if(updatedValue!=null)updatedValue.setText("Última lectura: "+new java.text.SimpleDateFormat("HH:mm:ss",Locale.getDefault()).format(new java.util.Date()));
                 Actions.log(Main.this,"Telemetry refresh · CPU="+cpu+" · GPU="+s.gpuPresent);

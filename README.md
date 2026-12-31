@@ -1,48 +1,61 @@
-# FPK Kernel — Samsung Galaxy A35 5G (SM-A356E)
+# ChristyKernel / FPK — Samsung Galaxy A35 5G (SM-A356E)
 
 > **Estado: desarrollo experimental. No instalar ni flashear.**
 >
-> A fecha de 2026-12-27 no existe evidencia de una compilación integral del kernel, un paquete flasheable validado ni pruebas de arranque en un dispositivo físico. Los artefactos parciales no demuestran que el kernel sea funcional.
+> FPK v1 Stock necesita su primera compilación integral y pruebas de arranque/regresión en un SM-A356E físico. Una compilación parcial previa no constituye validación del kernel.
 
-## Objetivo
+## Objetivo de FPK v1 Stock
 
-Mantener una base Samsung específica del SM-A356E y desarrollar, de forma opcional y desactivada por defecto, una capa FPK para perfiles de CPU. La seguridad de Samsung (RKP, KDP, CFI, SELinux, DEFEX/PROCA y demás opciones originales) no debe desactivarse para forzar compatibilidad.
+FPK Stock significa **sin root, pero con las implementaciones FPK habilitadas**. La variante v1 integra perfiles de CPU, conserva la identidad ChristyKernel y mantiene la seguridad y los controladores Samsung. KernelSU y Magisk no forman parte de esta versión.
 
-## Bases auditadas
+Base de trabajo: Samsung Android 15 para SM-A356E, Linux 5.15.153, SoC Exynos 1380. El ZIP de fuente se descarga como asset del release `samsung-sources` y el build verifica su SHA-256 antes de extraerlo.
 
-| Android | Kernel reportado | SHA-256 del ZIP Samsung |
-|---|---:|---|
-| 15 | 5.15.153 | `15ea323edf870cee8f704767b41aefba7f0b30276b84ab49197c3003e0693f31` |
-| 16 | 5.15.180 | `797b9a935634cd07ead5f22416ba3190d62d70450f42b5b234f2c3c3d6fb9751` |
-| 17 | 5.15.197 | `cdc9f68317fa8a1814895449d8e305a74d822479a1383810dd3de48099cc188c` |
+## Perfiles oficiales
 
-Las fuentes completas de Samsung se almacenan como assets de un GitHub Release, no dentro del historial Git. El workflow descarga automáticamente el asset correspondiente y `build.sh` verifica su SHA-256 antes de extraerlo. Consulta [docs/SOURCE_RELEASES.md](docs/SOURCE_RELEASES.md) para preparar los assets.
+| Perfil | Comportamiento en v1 |
+|---|---|
+| Galaxy S Mode | Permite el OPP superior existente de cada política CPU; sin OC ni anulación térmica. |
+| Gaming Mode | CPU hasta el OPP superior; Game Booster Samsung conserva la gestión de juego/GPU. |
+| Balanced Mode | Perfil neutral predeterminado; conserva schedutil/EMS y límites Samsung. |
+| Interactive Mode | Delega el impulso táctil al input booster Samsung; no impone un piso artificial de frecuencia. |
+| PowerSave Mode | Usa el OPP válido inmediatamente inferior al máximo cuando existe. |
+| Undervolt Mode | No compatible hasta validar una interfaz de voltaje segura. Rechaza la selección. |
 
-## Compilación desde GitHub Actions
+Los perfiles no crean frecuencias ni voltajes nuevos. Las tablas cpufreq, el governor, el planificador y las restricciones térmicas/vendor siguen siendo autoridad.
 
-En Actions → **FPK A35 kernel builder** → Run workflow:
+## Compatibilidad y funciones preservadas
 
-- **Android 15, 16 o 17:** compila únicamente esa base.
-- **All:** ejecuta las tres compilaciones en secuencia.
-- **Variant stock:** compila la base Samsung sin FPK.
-- **Variant fpk:** integra la capa experimental FPK CPU, conservando las protecciones originales.
+- **Game Booster / Game Mode:** se conserva el original de Samsung. FPK no instala un Game Assist paralelo.
+- **GPU:** controlador Samsung Mali Valhall/kbase sin sustitución en v1. Cualquier alternativa Vulkan/OpenGL se investiga para v2 y solo se integra después de pruebas de compatibilidad.
+- **Touch:** conservar TCLM e input booster Samsung cuando estén presentes en la fuente.
+- **Audio:** conservar Exynos ABOX y el stack de audio Samsung.
+- **Térmicos:** conservar Samsung/Exynos thermal, CPU/GPU thermal y sus límites.
+- **Filesystems:** EXT4, F2FS y EROFS habilitados como built-in. EROFS ZIP se habilita cuando la fuente ofrece esa opción. El bundle confirma la configuración final.
+- **Undervolt/overclock:** deshabilitados; no se inventan controles de voltaje ni OPPs.
 
-Los resultados y logs se publican como artifacts de cada ejecución. KernelSU permanece desactivado (`KSU=0`). El workflow no genera un instalador flasheable.
+No se añaden servicios residentes ni daemons FPK en v1. La meta es mantener la pila OEM y evitar gasto de RAM en procesos de fondo.
 
-## Estado verificado
+## Compilación manual
 
-- El ZIP Android 15 recibido en esta conversación pasó la verificación SHA-256, integridad ZIP y estructura esperada.
-- Existe código experimental de CPU basado en `freq_qos`; no está validado en el teléfono.
-- No existe aún evidencia de un Image integral enlazado ni de un arranque probado.
-- KernelSU permanece deshabilitado.
-- One UI, AOSP, LineageOS y GSI son objetivos de compatibilidad, no compatibilidades demostradas.
+En GitHub Actions → **FPK A35 kernel builder** → Run workflow:
 
-## Reglas
+- Android source: **15** (predeterminado y objetivo inicial).
+- Variant: **fpk-stock**.
+- El workflow es manual (`workflow_dispatch`); no compila en pushes ni pull requests.
+- La build usa `FPK=1` y `KSU=0`.
 
-1. No publicar claves privadas, keystores ni credenciales.
-2. No desactivar protecciones de Samsung para forzar compatibilidad.
-3. No activar overclock, modificar voltajes ni elevar límites térmicos.
-4. No publicar un ZIP como instalador hasta verificar boot/vendor_boot, DTB/DTBO, AVB, módulos y recuperación.
-5. No etiquetar una build como estable sin pruebas de arranque y regresión en el SM-A356E.
+El script comprueba que EXT4/F2FS/EROFS queden integrados (=y), que el DDK Mali Valhall y kbase Samsung sigan presentes, que la identidad ChristyKernel sea correcta y que las protecciones Samsung permanezcan activas.
 
-Consulta `docs/STATUS_AND_AUDIT.md` para los hallazgos de la auditoría.
+El artefacto de verificación es **NO FLASHABLE**. No es ZIP de recovery, boot.img ni paquete Odin.
+
+## Alcance de v2
+
+Solo después de comprobar v1 en el dispositivo: evaluar compatibilidad de drivers Vulkan/OpenGL y mejoras de GPU sobre Mali-G68 MP5. No se reemplaza el driver original en v1.
+
+## Reglas del proyecto
+
+1. No desactivar RKP, KDP, CFI, SELinux Enforcing, DEFEX, PROCA ni protecciones originales para forzar compatibilidad.
+2. No alterar vbmeta ni el anti-rollback.
+3. No elevar límites térmicos, no añadir overclock y no aplicar undervolt no validado.
+4. Mantener una imagen de rollback funcional.
+5. No llamar estable a una build sin pruebas de arranque, reposo, llamadas, cámara, audio, carga, suspensión, Wi‑Fi, datos y juegos.

@@ -28,7 +28,7 @@ Open **Actions → FPK A35 kernel builder → Run workflow**.
 - Select `15`, `16`, or `17` to build one source.
 - Select `all` to run all three builds sequentially.
 - Select `stock` first to establish a clean Samsung baseline.
-- Select `fpk` only after the stock build has succeeded and the FPK integration has been reviewed.
+- Select `custom` only after the stock build has succeeded and the FPK integration has been reviewed.
 
 The workflow constructs the Release download URL automatically. It downloads the selected asset, then `build.sh` checks its SHA-256 against the allowlist before extraction. A missing asset or mismatched checksum stops the build.
 
