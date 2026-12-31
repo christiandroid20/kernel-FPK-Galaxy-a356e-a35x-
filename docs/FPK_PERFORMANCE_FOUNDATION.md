@@ -83,3 +83,17 @@ The installer replaces the kernel and DTB in the existing boot image; it does
 not produce a standalone `boot.img` and does not flash `vendor_boot`, `dtbo`,
 or `vbmeta`. Keep the original boot image and verify firmware/bootloader
 compatibility before installation.
+
+
+## Source-only audit workflow
+
+The manual `FPK Samsung source-only audit` workflow downloads each selected
+official Samsung source archive, verifies its pinned SHA-256, extracts only
+`Kernel.tar.gz`, and runs the GPU, CPU/scheduler/thermal, and block/filesystem/
+memory-I/O inventories. It does not configure or compile a kernel and does not
+flash or modify a device. Select Android 15, 16, 17, or all three; each version
+runs independently and uploads its own reports. The I/O inventory is read-only
+and covers blk-mq and scheduler implementations, F2FS/EROFS, memory reclaim/
+MGLRU, and ZRAM/swap. A passing source-match status only confirms that useful
+source material was found; it does not validate a tuning change or imply a
+performance improvement.
