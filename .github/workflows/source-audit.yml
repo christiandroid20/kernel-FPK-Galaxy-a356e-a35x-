@@ -1,0 +1,116 @@
+name: FPK Samsung source-only audit
+
+on:
+  workflow_dispatch:
+    inputs:
+      android_version:
+        description: Samsung source version to inspect (no kernel compilation)
+        required: true
+        type: choice
+        options: ['15', '16', '17', 'all']
+        default: 'all'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fpk-a35-source-audit-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    runs-on: ubuntu-22.04
+    outputs:
+      matrix: ${{ steps.check.outputs.matrix }}
+    steps:
+      - id: check
+        shell: bash
+        env:
+          ANDROID_VERSION: ${{ inputs.android_version || 'all' }}
+        run: |
+          set -euo pipefail
+          case "$ANDROID_VERSION" in
+            15) VERSIONS="[15]" ;;
+            16) VERSIONS="[16]" ;;
+            17) VERSIONS="[17]" ;;
+            all) VERSIONS="[15,16,17]" ;;
+            *) echo "::error::Versión Android no soportada"; exit 2 ;;
+          esac
+          python3 - "$VERSIONS" >> "$GITHUB_OUTPUT" <<'PY'
+          import json, os, sys
+          hashes = {
+              15: "15ea323edf870cee8f704767b41aefba7f0b30276b84ab49197c3003e0693f31",
+              16: "797b9a935634cd07ead5f22416ba3190d62d70450f42b5b234f2c3c3d6fb9751",
+              17: "cdc9f68317fa8a1814895449d8e305a74d822479a1383810dd3de48099cc188c",
+          }
+          versions = json.loads(sys.argv[1])
+          include = [{
+              "android": version,
+              "asset": f"SM-A356E_{version}_Opensource.zip",
+              "sha256": hashes[version],
+              "source_url": (
+                  f"https://github.com/{os.environ['GITHUB_REPOSITORY']}"
+                  f"/releases/download/samsung-sources/SM-A356E_{version}_Opensource.zip"
+              ),
+          } for version in versions]
+          print("matrix=" + json.dumps({"include": include}, separators=(",", ":")))
+          PY
+
+  audit:
+    needs: validate
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix: ${{ fromJSON(needs.validate.outputs.matrix) }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 35
+    steps:
+      - name: Checkout selected branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+
+      - name: Validate audit scripts
+        run: |
+          set -euo pipefail
+          python3 -m py_compile tools/audit_samsung_gpu.py tools/audit_samsung_cpu.py tools/audit_samsung_io.py
+
+      - name: Download and verify exact Samsung source
+        env:
+          SOURCE_URL: ${{ matrix.source_url }}
+          SOURCE_ASSET: ${{ matrix.asset }}
+          EXPECTED_SHA256: ${{ matrix.sha256 }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/fpk-source" "$RUNNER_TEMP/fpk-reports"
+          curl --fail --location --retry 3 --retry-all-errors \
+            --output "$RUNNER_TEMP/source.zip" "$SOURCE_URL"
+          ACTUAL_SHA256="$(sha256sum "$RUNNER_TEMP/source.zip" | awk '{print $1}')"
+          echo "$ACTUAL_SHA256  $SOURCE_ASSET" | tee "$RUNNER_TEMP/fpk-reports/source.sha256"
+          if [[ "$ACTUAL_SHA256" != "$EXPECTED_SHA256" ]]; then
+            echo "::error::SHA-256 incorrecto; no se audita una fuente no verificada."
+            exit 1
+          fi
+          unzip -Z1 "$RUNNER_TEMP/source.zip" | grep -Fxq 'Kernel.tar.gz'
+          unzip -q "$RUNNER_TEMP/source.zip" Kernel.tar.gz -d "$RUNNER_TEMP/fpk-source"
+          tar -xzf "$RUNNER_TEMP/fpk-source/Kernel.tar.gz" -C "$RUNNER_TEMP/fpk-source"
+          ROOT="$RUNNER_TEMP/fpk-source"
+          python3 tools/audit_samsung_gpu.py "$ROOT" "$RUNNER_TEMP/fpk-reports/gpu-source-audit.txt"
+          python3 tools/audit_samsung_cpu.py "$ROOT" "$RUNNER_TEMP/fpk-reports/cpu-source-audit.txt"
+          python3 tools/audit_samsung_io.py "$ROOT" "$RUNNER_TEMP/fpk-reports/io-source-audit.txt"
+          for report in gpu cpu io; do
+            cat "$RUNNER_TEMP/fpk-reports/$report-source-audit.txt"
+          done
+          grep -qx 'AUDIT_STATUS=SOURCE_MATCHES_FOUND_REQUIRES_ENGINEERING_REVIEW' "$RUNNER_TEMP/fpk-reports/gpu-source-audit.txt"
+          grep -qx 'AUDIT_STATUS=SOURCE_MATCHES_FOUND_REQUIRES_ENGINEERING_REVIEW' "$RUNNER_TEMP/fpk-reports/cpu-source-audit.txt"
+          grep -qx 'AUDIT_STATUS=SOURCE_MATCHES_FOUND_REQUIRES_ENGINEERING_REVIEW' "$RUNNER_TEMP/fpk-reports/io-source-audit.txt"
+
+      - name: Upload source audit reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fpk-source-audit-android-${{ matrix.android }}-${{ github.run_number }}
+          path: |
+            ${{ runner.temp }}/fpk-reports/*.txt
+          if-no-files-found: error
+          retention-days: 30
