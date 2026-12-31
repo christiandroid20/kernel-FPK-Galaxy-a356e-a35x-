@@ -8,7 +8,7 @@ on:
         description: Samsung source version for the SM-A356E kernel build
         required: true
         type: choice
-        options: ['15', '16', '17']
+        options: ['15', '16', '17', 'all']
         default: '15'
       variant:
         description: FPK v1 Stock (FPK enabled, no root)
@@ -40,7 +40,8 @@ jobs:
           set -euo pipefail
           case "$ANDROID_VERSION" in
             15|16|17) VERSIONS="[$ANDROID_VERSION]" ;;
-            *) echo "::error::Versión Android no soportada: $ANDROID_VERSION (usa 15, 16 o 17)"; exit 2 ;;
+            all) VERSIONS="[15,16,17]" ;;
+            *) echo "::error::Versión Android no soportada: $ANDROID_VERSION (usa 15, 16, 17 o all)"; exit 2 ;;
           esac
           case "$VARIANT" in
             fpk-stock) ;;
@@ -70,7 +71,7 @@ jobs:
     needs: validate
     strategy:
       fail-fast: false
-      max-parallel: 1
+      max-parallel: 3
       matrix: ${{ fromJSON(needs.validate.outputs.matrix) }}
     runs-on: ubuntu-22.04
     timeout-minutes: 350
