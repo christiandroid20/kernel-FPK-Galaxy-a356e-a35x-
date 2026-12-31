@@ -1,8 +1,7 @@
 # FPK Kernel — Samsung Galaxy A35 5G (SM-A356E)
 
-> **Estado: desarrollo experimental. No instalar ni flashear.**
+> **Estado: desarrollo experimental.**
 >
-> A fecha de 2026-12-27 no existe evidencia de una compilación integral del kernel, un paquete flasheable validado ni pruebas de arranque en un dispositivo físico. Los artefactos parciales no demuestran que el kernel sea funcional.
 
 ## Objetivo
 
