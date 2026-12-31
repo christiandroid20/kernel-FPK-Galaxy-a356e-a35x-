@@ -142,28 +142,48 @@ jobs:
           set -euo pipefail
           bash build.sh "$RUNNER_TEMP/source.zip" "$RUNNER_TEMP/fpk-work"
 
-      - name: Audit exact Samsung Mali / Exynos GPU source
+      # CHECKPOINT: publish the complete dist payload immediately after build.sh.
+      # This runs before packaging/verification so a later failure cannot erase
+      # the already-compiled Image, DTB, DTBOs, modules, config and build reports.
+      - name: Create raw build checkpoint
+        if: success()
         shell: bash
         run: |
           set -euo pipefail
-          python3 tools/audit_samsung_gpu.py "$RUNNER_TEMP/fpk-work/src" "$RUNNER_TEMP/fpk-work/dist/gpu-source-audit.txt"
-          cat "$RUNNER_TEMP/fpk-work/dist/gpu-source-audit.txt"
-          grep -qx 'AUDIT_STATUS=SOURCE_MATCHES_FOUND_REQUIRES_ENGINEERING_REVIEW' "$RUNNER_TEMP/fpk-work/dist/gpu-source-audit.txt" || {
-            echo "::error::No se pudo identificar el DTS GPU y el driver Mali/Exynos de esta fuente Samsung."
-            exit 1
-          }
+          DIST="$RUNNER_TEMP/fpk-work/dist"
+          test -s "$DIST/Image"
+          test -s "$DIST/s5e8835.dtb"
+          test -s "$DIST/.config"
+          test -s "$DIST/source.txt"
+          test -s "$DIST/SHA256SUMS"
+          mkdir -p "$RUNNER_TEMP/fpk-checkpoint"
+          tar --zstd -cf "$RUNNER_TEMP/fpk-checkpoint/FPK-RAW-Android-${{ matrix.android }}-${{ inputs.variant || 'fpk-stock' }}-run-${{ github.run_id }}.tar.zst" \
+            -C "$RUNNER_TEMP/fpk-work" dist
+          zstd -t "$RUNNER_TEMP/fpk-checkpoint/"*.tar.zst
+          sha256sum "$RUNNER_TEMP/fpk-checkpoint/"*.tar.zst > "$RUNNER_TEMP/fpk-checkpoint/SHA256SUMS.txt"
 
-      - name: Audit exact Samsung CPU / scheduler / thermal source
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 tools/audit_samsung_cpu.py "$RUNNER_TEMP/fpk-work/src" "$RUNNER_TEMP/fpk-work/dist/cpu-source-audit.txt"
-          cat "$RUNNER_TEMP/fpk-work/dist/cpu-source-audit.txt"
-          grep -qx 'AUDIT_STATUS=SOURCE_MATCHES_FOUND_REQUIRES_ENGINEERING_REVIEW' "$RUNNER_TEMP/fpk-work/dist/cpu-source-audit.txt" || {
-            echo "::error::No se pudo identificar suficiente fuente CPU/scheduler/thermal para revisión."
-            exit 1
-          }
+      - name: Upload raw kernel checkpoint
+        if: success()
+        uses: actions/upload-artifact@v7
+        with:
+          path: ${{ runner.temp }}/fpk-checkpoint/*.tar.zst
+          archive: false
+          if-no-files-found: error
+          retention-days: 30
 
+      - name: Upload raw checkpoint checksum
+        if: success()
+        uses: actions/upload-artifact@v7
+        with:
+          path: ${{ runner.temp }}/fpk-checkpoint/SHA256SUMS.txt
+          archive: false
+          if-no-files-found: error
+          retention-days: 30
+
+      # build.sh already runs the Samsung CPU/GPU audits before compilation and
+      # writes SHA256SUMS after all dist files are finalized. Do not run those
+      # auditors a second time here: they rewrite the reports and invalidate
+      # the manifest that AnyKernel3 correctly verifies.
       - name: Verify detected Android source and selected profile
         env:
           EXPECTED_ANDROID: ${{ matrix.android }}
@@ -185,7 +205,7 @@ jobs:
           fi
           grep -qx "ksu=0" "$DETECTED_FILE"
 
-      - name: Create flashable AnyKernel3 recovery ZIP
+      - name: Create flashable AnyKernel3 ZIP
         if: success()
         shell: bash
         run: |
@@ -193,18 +213,25 @@ jobs:
           mkdir -p "$RUNNER_TEMP/fpk-flashable"
           bash tools/create_anykernel3.sh \
             "$RUNNER_TEMP/fpk-work/dist" \
-            "$RUNNER_TEMP/fpk-flashable/ChristyKernel-FPK-Android-${{ matrix.android }}-SM-A356E-run-${{ github.run_id }}.zip" \
+            "$RUNNER_TEMP/fpk-flashable/ChristyKernel-FPK-Android-${{ matrix.android }}-SM-A356E-${{ inputs.variant || 'fpk-stock' }}-run-${{ github.run_id }}.zip" \
             --android "${{ matrix.android }}" \
             --variant "${{ inputs.variant || 'fpk-stock' }}"
 
-      - name: Upload flashable AnyKernel3 ZIP
+      - name: Upload flashable AnyKernel3 ZIP (direct file)
         if: success()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
-          name: christykernel-anykernel3-android-${{ matrix.android }}-sm-a356e-${{ github.run_number }}
-          path: |
-            ${{ runner.temp }}/fpk-flashable/*.zip
-            ${{ runner.temp }}/fpk-flashable/*.sha256
+          path: ${{ runner.temp }}/fpk-flashable/*.zip
+          archive: false
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload AnyKernel3 SHA-256 (direct file)
+        if: success()
+        uses: actions/upload-artifact@v7
+        with:
+          path: ${{ runner.temp }}/fpk-flashable/*.sha256
+          archive: false
           if-no-files-found: error
           retention-days: 30
 
@@ -225,22 +252,10 @@ jobs:
 
       - name: Upload verification bundle
         if: success()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
-          name: fpk-a35-verification-android-${{ matrix.android }}-${{ inputs.variant || 'fpk-stock' }}-${{ github.run_number }}
-          path: |
-            ${{ runner.temp }}/fpk-verification/*.zip
-            ${{ runner.temp }}/fpk-verification/*.sha256
-          if-no-files-found: error
-          retention-days: 14
-
-      - name: Upload build artifacts
-        if: success()
-        uses: actions/upload-artifact@v4
-        with:
-          name: fpk-a35-android-${{ matrix.android }}-${{ inputs.variant || 'fpk-stock' }}-${{ github.run_number }}
-          path: ${{ runner.temp }}/fpk-work/dist/
-          include-hidden-files: true
+          path: ${{ runner.temp }}/fpk-verification/*.zip
+          archive: false
           if-no-files-found: error
           retention-days: 14
 
@@ -252,5 +267,6 @@ jobs:
           path: |
             ${{ runner.temp }}/fpk-work/dist/*.log
             ${{ runner.temp }}/fpk-work/dist/*.txt
+            ${{ runner.temp }}/fpk-work/dist/SHA256SUMS
           if-no-files-found: ignore
           retention-days: 7
