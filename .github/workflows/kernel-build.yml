@@ -146,104 +146,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python3 tools/audit_samsung_gpu.py \
-            "$RUNNER_TEMP/fpk-work/src" \
-            "$RUNNER_TEMP/fpk-work/dist/gpu-source-audit.txt"
+          python3 tools/audit_samsung_gpu.py "$RUNNER_TEMP/fpk-work/src" "$RUNNER_TEMP/fpk-work/dist/gpu-source-audit.txt"
           cat "$RUNNER_TEMP/fpk-work/dist/gpu-source-audit.txt"
-          grep -q '^AUDIT_STATUS=SOURCE_MATCHES_FOUND_REQUIRES_ENGINEERING_REVIEW        env:
-          EXPECTED_ANDROID: ${{ matrix.android }}
-          EXPECTED_FPK: "1"
-          EXPECTED_MGLRU: ${{ (inputs.variant == 'fpk-mglru' || inputs.variant == 'fpk-performance') && '1' || '0' }}
-          EXPECTED_ZRAM_LZ4: ${{ inputs.variant == 'fpk-performance' && '1' || '0' }}
-          DETECTED_FILE: ${{ runner.temp }}/fpk-work/dist/source.txt
-        run: |
-          set -euo pipefail
-          grep -qx "android=$EXPECTED_ANDROID" "$DETECTED_FILE"
-          grep -qx "fpk=$EXPECTED_FPK" "$DETECTED_FILE"
-          grep -qx "fpk_mglru_requested=$EXPECTED_MGLRU" "$DETECTED_FILE"
-          if [[ "$EXPECTED_MGLRU" == "1" ]]; then
-            grep -qx 'fpk_mglru_enabled=y' "$DETECTED_FILE"
-          fi
-          grep -qx "fpk_zram_lz4_requested=$EXPECTED_ZRAM_LZ4" "$DETECTED_FILE"
-          if [[ "$EXPECTED_ZRAM_LZ4" == "1" ]]; then
-            grep -qx 'fpk_zram_default=lz4' "$DETECTED_FILE"
-          fi
-          grep -qx "ksu=0" "$DETECTED_FILE"
-
-      - name: Create flashable AnyKernel3 recovery ZIP
-        if: success()
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/fpk-flashable"
-          bash tools/create_anykernel3.sh \
-            "$RUNNER_TEMP/fpk-work/dist" \
-            "$RUNNER_TEMP/fpk-flashable/ChristyKernel-FPK-Android-${{ matrix.android }}-SM-A356E-run-${{ github.run_id }}.zip" \
-            --android "${{ matrix.android }}" \
-            --variant "${{ inputs.variant || 'fpk-stock' }}"
-
-      - name: Upload flashable AnyKernel3 ZIP
-        if: success()
-        uses: actions/upload-artifact@v4
-        with:
-          name: christykernel-anykernel3-android-${{ matrix.android }}-sm-a356e-${{ github.run_number }}
-          path: |
-            ${{ runner.temp }}/fpk-flashable/*.zip
-            ${{ runner.temp }}/fpk-flashable/*.sha256
-          if-no-files-found: error
-          retention-days: 30
-
-      - name: Create non-flashable verification bundle
-        if: success()
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/fpk-verification"
-          python3 tools/create_verification_bundle.py \
-            "$RUNNER_TEMP/fpk-work/dist" \
-            "$RUNNER_TEMP/fpk-verification/FPK-A35-VERIFY-Android-${{ matrix.android }}-${{ inputs.variant || 'fpk-stock' }}-run-${{ github.run_id }}.zip" \
-            --android "${{ matrix.android }}" \
-            --variant "${{ inputs.variant || 'fpk-stock' }}" \
-            --commit "$GITHUB_SHA" \
-            --run-id "$GITHUB_RUN_ID" \
-            --run-attempt "$GITHUB_RUN_ATTEMPT"
-
-      - name: Upload verification bundle
-        if: success()
-        uses: actions/upload-artifact@v4
-        with:
-          name: fpk-a35-verification-android-${{ matrix.android }}-${{ inputs.variant || 'fpk-stock' }}-${{ github.run_number }}
-          path: |
-            ${{ runner.temp }}/fpk-verification/*.zip
-            ${{ runner.temp }}/fpk-verification/*.sha256
-          if-no-files-found: error
-          retention-days: 14
-
-      - name: Upload build artifacts
-        if: success()
-        uses: actions/upload-artifact@v4
-        with:
-          name: fpk-a35-android-${{ matrix.android }}-${{ inputs.variant || 'fpk-stock' }}-${{ github.run_number }}
-          path: ${{ runner.temp }}/fpk-work/dist/
-          include-hidden-files: true
-          if-no-files-found: error
-          retention-days: 14
-
-      - name: Upload diagnostic logs
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: fpk-a35-android-${{ matrix.android }}-${{ inputs.variant || 'fpk-stock' }}-failed-${{ github.run_number }}
-          path: |
-            ${{ runner.temp }}/fpk-work/dist/*.log
-            ${{ runner.temp }}/fpk-work/dist/*.txt
-          if-no-files-found: ignore
-          retention-days: 7
- \
-            "$RUNNER_TEMP/fpk-work/dist/gpu-source-audit.txt" || {
-              echo "::error::No se pudo identificar el DTS GPU y el driver Mali/Exynos de esta fuente Samsung."
-              exit 1
-            }
+          grep -qx 'AUDIT_STATUS=SOURCE_MATCHES_FOUND_REQUIRES_ENGINEERING_REVIEW' "$RUNNER_TEMP/fpk-work/dist/gpu-source-audit.txt" || {
+            echo "::error::No se pudo identificar el DTS GPU y el driver Mali/Exynos de esta fuente Samsung."
+            exit 1
+          }
 
       - name: Verify detected Android source and selected profile
         env:
