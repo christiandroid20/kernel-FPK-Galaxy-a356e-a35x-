@@ -109,9 +109,10 @@ public final class Core {
                 "No disponible".equals(hottestName) ? "" : " · "+hottestName);
     }
 
-    /** Exact, rootless identity marker embedded in UTS_VERSION. */
-    public static boolean hasFpkIdentity(String unameVersion) {
-        return unameVersion != null && unameVersion.contains(" ChristyKernel ");
+    /** Exact, rootless identity marker embedded in uname -r (kernel.release). */
+    public static boolean hasFpkIdentity(String unameRelease) {
+        return unameRelease != null && unameRelease.contains(
+            "FPK-ChristyKernel(ChristyGaming18/christiandroid20)");
     }
 
     /** Keep the no-argument overload for host-side tests and diagnostics. */
@@ -130,7 +131,7 @@ public final class Core {
         if ("No disponible".equals(k) && unameRelease != null && !unameRelease.trim().isEmpty())
             k=unameRelease.trim();
         boolean cpuInterface=!"No disponible".equals(p) && !"No disponible".equals(c);
-        boolean f=hasFpkIdentity(unameVersion) || cpuInterface;
+        boolean f=hasFpkIdentity(unameRelease) || cpuInterface;
         boolean gpu=!"No disponible".equals(g) || !"No disponible".equals(table);
         return new Snapshot(k,cpuFrequency(),g,temperature(),p,c,
             gpu ? ("Frecuencia: "+g+"\nTabla: "+table) : "No se encontró una interfaz GPU legible",
