@@ -209,8 +209,8 @@ DTBOS=(
   # Public kernel identity: preserve each Samsung source's own base kernel version
   # (A15/A16/A17 may differ) and append the same FPK signature.
   # The suffix is 52 characters; the final release must remain within Linux UTS_LEN=64.
-  KERNEL_LOCALVERSION="-FPK-ChristyKernel(ChristyGaming18/christiandroid20)"
-  [[ "${#KERNEL_LOCALVERSION}" -eq 52 ]] || {
+  KERNEL_LOCALVERSION="-FPK-ChristyKernel-ChristyGaming18-christiandroid20"
+  [[ "${#KERNEL_LOCALVERSION}" -eq 51 ]] || {
     echo "ERROR: longitud inesperada de LOCALVERSION (${#KERNEL_LOCALVERSION})." >&2
     exit 1
   }
@@ -326,7 +326,7 @@ DTBOS=(
     echo "Comprueba LOCALVERSION y el .config de esta fuente." >&2
     exit 1
   }
-  [[ "$EXPECTED_KERNEL_RELEASE" == *"-FPK-ChristyKernel(ChristyGaming18/christiandroid20)" ]] || {
+  [[ "$EXPECTED_KERNEL_RELEASE" == *"-FPK-ChristyKernel-ChristyGaming18-christiandroid20" ]] || {
     echo "ERROR: falta el sufijo de identidad FPK: $EXPECTED_KERNEL_RELEASE" >&2
     exit 1
   }
