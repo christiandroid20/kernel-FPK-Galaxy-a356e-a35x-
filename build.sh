@@ -68,6 +68,7 @@ tar -xzf "$W/Kernel.tar.gz" -C "$W/src"
 # Capture the exact Samsung Mali/DTS implementation before any compile-time changes.
 # The report survives a later compiler failure through the workflow diagnostic upload.
 python3 "$HERE/tools/audit_samsung_gpu.py" "$W/src" "$D/gpu-source-audit.txt"
+python3 "$HERE/tools/audit_samsung_cpu.py" "$W/src" "$D/cpu-source-audit.txt"
 
 fetch() {
   local repo=$1 ref=$2 dest=$3
