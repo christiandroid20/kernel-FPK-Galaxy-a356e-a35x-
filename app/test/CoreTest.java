@@ -5,13 +5,13 @@ public class CoreTest {
         if (!ok) throw new AssertionError(what);
     }
     public static void main(String[] args) {
-        check(Core.hasFpkIdentity("#1 SMP PREEMPT ChristyKernel Sun Dec 27 14:17:00 CST 2026"),
-              "ChristyKernel identity should be detected");
-        check(!Core.hasFpkIdentity("#1 SMP PREEMPT OtherKernel Sun Dec 27 14:17:00 CST 2026"),
+        check(Core.hasFpkIdentity("5.15.153-FPK-ChristyKernel(ChristyGaming18/christiandroid20)"),
+              "ChristyKernel identity should be detected in uname -r");
+        check(!Core.hasFpkIdentity("5.15.153-OtherKernel"),
               "other kernels must not be detected as FPK");
-        check(!Core.hasFpkIdentity("#1 SMP PREEMPT ChristyKernelized Sun Dec 27 14:17:00 CST 2026"),
+        check(!Core.hasFpkIdentity("5.15.153-FPK-ChristyKernelized"),
               "partial marker must not match");
-        check(!Core.hasFpkIdentity(null), "null uname version");
+        check(!Core.hasFpkIdentity(null), "null uname release");
         Core.Snapshot s = Core.inspect();
         check(s != null, "snapshot");
         String report = Core.inventory(s);
