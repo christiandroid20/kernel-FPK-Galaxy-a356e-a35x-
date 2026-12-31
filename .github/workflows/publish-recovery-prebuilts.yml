@@ -39,8 +39,7 @@ jobs:
           test -s Module.symvers
           if [ -f SHA256SUMS ]; then sha256sum -c SHA256SUMS; fi
           cp Image s5e8835.dtb .config Module.symvers System.map "$RUNNER_TEMP/release-assets/"
-          mkdir -p "$RUNNER_TEMP/release-assets/dtbo"
-          cp dtbo/*.dtbo "$RUNNER_TEMP/release-assets/dtbo/"
+          for f in dtbo/*.dtbo; do cp "$f" "$RUNNER_TEMP/release-assets/dtbo-$(basename "$f")"; done
           {
             echo "Device: Samsung Galaxy A35 5G SM-A356E (a35x)"
             echo "Base: Android 15 U4"
@@ -49,12 +48,13 @@ jobs:
             echo "Kernel release: $(cat kernel.release 2>/dev/null || grep '^CONFIG_LOCALVERSION=' .config || true)"
             echo "Image SHA256: $(sha256sum Image | awk '{print $1}')"
             echo "DTB SHA256: $(sha256sum s5e8835.dtb | awk '{print $1}')"
-            echo "Note: DTBO overlays are published individually; do not treat them as a packed dtbo.img."
-            echo "Note: module compatibility with the stock U4 vendor_dlkm/system_dlkm must be audited separately."
+            echo "DTBO overlays are individual files with flat release asset names."
+            echo "Module compatibility with stock U4 vendor_dlkm/system_dlkm remains to be audited."
           } > "$RUNNER_TEMP/release-assets/BUILD-MANIFEST.txt"
-          (cd "$RUNNER_TEMP/release-assets" && find . -type f -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+          cd "$RUNNER_TEMP/release-assets"
+          find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
 
-      - name: Create or update immutable-prebuilt release
+      - name: Create immutable-prebuilt release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_TAG: ${{ inputs.release_tag }}
@@ -72,7 +72,7 @@ jobs:
             "$RUNNER_TEMP/release-assets/System.map" \
             "$RUNNER_TEMP/release-assets/BUILD-MANIFEST.txt" \
             "$RUNNER_TEMP/release-assets/SHA256SUMS" \
-            "$RUNNER_TEMP/release-assets/dtbo/"*.dtbo \
+            "$RUNNER_TEMP/release-assets"/dtbo-*.dtbo \
             --target fix/android15-sysroot-toolchain \
             --title "A35x Android 15 Stock recovery kernel prebuilts" \
             --notes "Verified output from the successful A15 Stock kernel Actions artifact. Image/DTB and individual DTBO overlays are provided with hashes. This release does not certify module ABI compatibility or recovery boot/decryption."
