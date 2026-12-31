@@ -172,28 +172,9 @@ export KBUILD_BUILD_TIMESTAMP="$(LC_ALL=C TZ=America/Mexico_City date '+%a %b %e
 [[ -n "$KBUILD_BUILD_TIMESTAMP" ]] || { echo "ERROR: no se pudo generar KBUILD_BUILD_TIMESTAMP" >&2; exit 1; }
 echo "KBUILD_BUILD_TIMESTAMP=$KBUILD_BUILD_TIMESTAMP"
 
-# La fuente Samsung se descarga en tiempo de build; parcheamos solo el generador
-# estándar de UTS_VERSION. Si su estructura cambió, abortamos en vez de adivinar.
-python3 - "$W/src/scripts/mkcompile_h" <<'PY'
-import pathlib, stat, sys
-p = pathlib.Path(sys.argv[1])
-if not p.is_file():
-    raise SystemExit("ERROR: no existe scripts/mkcompile_h en la fuente Samsung; revisar el flujo de build.")
-s = p.read_text(encoding="utf-8")
-needle = 'UTS_VERSION="$(echo $UTS_VERSION $CONFIG_FLAGS $TIMESTAMP | cut -b -$UTS_LEN)"'
-if s.count(needle) != 1:
-    raise SystemExit("ERROR: scripts/mkcompile_h no coincide exactamente con la estructura auditada; no se modifica.")
-if "ChristyKernel" in s:
-    raise SystemExit("ERROR: mkcompile_h ya contiene una marca ChristyKernel inesperada.")
-sample = "#1 SMP PREEMPT Sun Dec 27 14:17:00 CST 2026"
-if len(sample) > 64:
-    raise SystemExit(f"ERROR: UTS_VERSION excedería 64 caracteres ({len(sample)}).")
-# El ZIP oficial puede marcar scripts como solo lectura; habilitar escritura
-# únicamente para el propietario antes de parchear y conservar los demás bits.
-p.chmod(p.stat().st_mode | stat.S_IWUSR)
-p.write_text(s.replace(needle, replacement), encoding="utf-8")
-print("mkcompile_h: ChristyKernel insertado una sola vez; UTS_LEN=64 conservado.")
-PY
+# Validate Samsung's timestamp generator without mutating the downloaded source.
+# Kernel identity is carried only by LOCALVERSION; uname -v keeps its dynamic timestamp.
+python3 "$HERE/tools/verify_mkcompile.py" "$W/src/scripts/mkcompile_h"
 export KBUILD_BUILD_USER="Ana Christy Vela" KBUILD_BUILD_HOST="ChristyGaming18"
 
 PAHOLE_ARG=()
