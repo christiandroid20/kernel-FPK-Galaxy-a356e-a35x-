@@ -4,15 +4,15 @@ on:
   workflow_dispatch:
     inputs:
       artifact_id:
-        description: "GitHub Actions artifact ID for the verified A15 Stock build #15"
+        description: "GitHub Actions artifact ID for the A15 FPK Stock build #24 (preferred boot-tested candidate)"
         required: true
         type: string
-        default: "18020539327"
+        default: "18087073902"
       release_tag:
         description: "Immutable release tag for these prebuilts"
         required: true
         type: string
-        default: "a35x-a15-stock-recovery-15"
+        default: "a35x-a15-fpk-stock-24"
 
 permissions:
   actions: read
@@ -38,13 +38,15 @@ jobs:
           test -s .config
           test -s Module.symvers
           if [ -f SHA256SUMS ]; then sha256sum -c SHA256SUMS; fi
-          cp Image s5e8835.dtb .config Module.symvers System.map "$RUNNER_TEMP/release-assets/"
+          cp Image s5e8835.dtb .config Module.symvers System.map kernel.release "$RUNNER_TEMP/release-assets/"
           for f in dtbo/*.dtbo; do cp "$f" "$RUNNER_TEMP/release-assets/dtbo-$(basename "$f")"; done
           {
             echo "Device: Samsung Galaxy A35 5G SM-A356E (a35x)"
             echo "Base: Android 15 U4"
             echo "Artifact ID: $ARTIFACT_ID"
+            echo "Kernel release: $(cat kernel.release)"
             echo "Source workflow branch: fix/android15-sysroot-toolchain"
+            echo "Artifact name: fpk-a35-android-15-fpk-stock-24"
             echo "Kernel release: $(cat kernel.release 2>/dev/null || grep '^CONFIG_LOCALVERSION=' .config || true)"
             echo "Image SHA256: $(sha256sum Image | awk '{print $1}')"
             echo "DTB SHA256: $(sha256sum s5e8835.dtb | awk '{print $1}')"
@@ -70,9 +72,10 @@ jobs:
             "$RUNNER_TEMP/release-assets/.config" \
             "$RUNNER_TEMP/release-assets/Module.symvers" \
             "$RUNNER_TEMP/release-assets/System.map" \
+            "$RUNNER_TEMP/release-assets/kernel.release" \
             "$RUNNER_TEMP/release-assets/BUILD-MANIFEST.txt" \
             "$RUNNER_TEMP/release-assets/SHA256SUMS" \
             "$RUNNER_TEMP/release-assets"/dtbo-*.dtbo \
             --target fix/android15-sysroot-toolchain \
-            --title "A35x Android 15 Stock recovery kernel prebuilts" \
-            --notes "Verified output from the successful A15 Stock kernel Actions artifact. Image/DTB and individual DTBO overlays are provided with hashes. This release does not certify module ABI compatibility or recovery boot/decryption."
+            --title "A35x Android 15 FPK Stock #24 recovery kernel prebuilts" \
+            --notes "Preferred boot-tested candidate: successful A15 FPK Stock artifact #24. Verify on-device again after recovery integration. Image/DTB and individual DTBO overlays are provided with hashes. This release does not certify module ABI compatibility or recovery boot/decryption."
