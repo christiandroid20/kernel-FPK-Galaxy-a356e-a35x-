@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Build a device-checked AnyKernel3 installer from verified FPK outputs.
-# Usage: tools/create_anykernel3.sh <dist> <output.zip> --android 15|16|17 --variant fpk-stock
+# Usage: tools/create_anykernel3.sh <dist> <output.zip> --android 15|16|17 --variant fpk-stock|fpk-mglru|fpk-performance
 set -euo pipefail
 
 if [[ $# -lt 2 ]]; then
@@ -20,7 +20,28 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 [[ "$ANDROID" =~ ^(15|16|17)$ ]] || { echo "ERROR: unsupported Android source" >&2; exit 2; }
-[[ "$VARIANT" == "fpk-stock" ]] || { echo "ERROR: unsupported variant" >&2; exit 2; }
+[[ "$VARIANT" =~ ^(fpk-stock|fpk-mglru|fpk-performance)$ ]] || { echo "ERROR: unsupported variant" >&2; exit 2; }
+case "$VARIANT" in
+  fpk-stock) EXPECTED_MGLRU=0; EXPECTED_LZ4=0 ;;
+  fpk-mglru) EXPECTED_MGLRU=1; EXPECTED_LZ4=0 ;;
+  fpk-performance) EXPECTED_MGLRU=1; EXPECTED_LZ4=1 ;;
+esac
+grep -qx "fpk_mglru_requested=$EXPECTED_MGLRU" "$DIST/source.txt" || {
+  echo "ERROR: MGLRU build metadata does not match selected package variant" >&2; exit 1;
+}
+grep -qx "fpk_zram_lz4_requested=$EXPECTED_LZ4" "$DIST/source.txt" || {
+  echo "ERROR: ZRAM LZ4 build metadata does not match selected package variant" >&2; exit 1;
+}
+if [[ "$EXPECTED_MGLRU" == "1" ]]; then
+  grep -qx 'fpk_mglru_enabled=y' "$DIST/source.txt" || {
+    echo "ERROR: MGLRU is not enabled in build metadata" >&2; exit 1;
+  }
+fi
+if [[ "$EXPECTED_LZ4" == "1" ]]; then
+  grep -qx 'fpk_zram_default=lz4' "$DIST/source.txt" || {
+    echo "ERROR: ZRAM LZ4 is not selected in build metadata" >&2; exit 1;
+  }
+fi
 
 for file in Image s5e8835.dtb .config source.txt SHA256SUMS; do
   [[ -s "$DIST/$file" ]] || { echo "ERROR: missing or empty build output: $file" >&2; exit 1; }
@@ -56,7 +77,7 @@ cat > "$AK3/anykernel.sh" <<'AK3'
 #!/sbin/sh
 # AnyKernel3 installer for ChristyKernel / FPK — Samsung Galaxy A35 5G.
 properties() { '
-kernel.string=ChristyKernel FPK v1 Stock for Samsung Galaxy A35 5G
+kernel.string=ChristyKernel FPK for Samsung Galaxy A35 5G
 do.devicecheck=1
 do.modules=0
 do.systemless=0
@@ -86,7 +107,7 @@ AK3
 cp "$DIST/Image" "$AK3/Image"
 cp "$DIST/s5e8835.dtb" "$AK3/dtb"
 cat > "$AK3/FPK-INSTALL-INFO.txt" <<INFO
-ChristyKernel / FPK v1 Stock — Samsung Galaxy A35 5G (SM-A356E)
+ChristyKernel / FPK — Samsung Galaxy A35 5G (SM-A356E)
 Android source family: $ANDROID
 Variant: $VARIANT
 KernelSU: disabled
