@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # FPK A35: kernel Samsung stock + capa FPK opcional.
-# Uso: FPK=0|1 KSU=0|1 FPK_MGLRU=0|1 ./build.sh <Samsung_OpenSource.zip> <directorio_trabajo_vacio>
+# Uso: FPK=0|1 KSU=0|1 FPK_MGLRU=0|1 FPK_ZRAM_LZ4=0|1 ./build.sh <Samsung_OpenSource.zip> <directorio_trabajo_vacio>
 set -euo pipefail
 
 if [[ $# -ne 2 ]]; then
-  echo "Uso: FPK=0|1 KSU=0|1 FPK_MGLRU=0|1 $0 <fuente-SM-A356E.zip> <directorio-trabajo-vacio>" >&2
+  echo "Uso: FPK=0|1 KSU=0|1 FPK_MGLRU=0|1 FPK_ZRAM_LZ4=0|1 $0 <fuente-SM-A356E.zip> <directorio-trabajo-vacio>" >&2
   exit 2
 fi
 
@@ -24,9 +24,15 @@ HERE=$(dirname "$(realpath "$0")")
 FPK=${FPK:-1}
 KSU=${KSU:-0}
 FPK_MGLRU=${FPK_MGLRU:-0}
+FPK_ZRAM_LZ4=${FPK_ZRAM_LZ4:-0}
 case "$FPK" in 0|1) ;; *) echo "ERROR: FPK debe ser 0 o 1" >&2; exit 2;; esac
 case "$KSU" in 0|1) ;; *) echo "ERROR: KSU debe ser 0 o 1" >&2; exit 2;; esac
 case "$FPK_MGLRU" in 0|1) ;; *) echo "ERROR: FPK_MGLRU debe ser 0 o 1" >&2; exit 2;; esac
+case "$FPK_ZRAM_LZ4" in 0|1) ;; *) echo "ERROR: FPK_ZRAM_LZ4 debe ser 0 o 1" >&2; exit 2;; esac
+if [[ "$FPK_ZRAM_LZ4" == "1" && "$FPK" != "1" ]]; then
+  echo "ERROR: ZRAM LZ4 experimental requiere FPK=1" >&2
+  exit 2
+fi
 if [[ "$FPK_MGLRU" == "1" && "$FPK" != "1" ]]; then
   echo "ERROR: MGLRU experimental requiere FPK=1" >&2
   exit 2
@@ -229,9 +235,42 @@ DTBOS=(
       exit 1
     }
     ./scripts/config -e LRU_GEN_ENABLED
+  fi
+
+  # LZ4 is an opt-in ZRAM default only. Android init may override it at runtime;
+  # keep the stock codec in the baseline and fail closed if Samsung removed it.
+  if [[ "$FPK_ZRAM_LZ4" == "1" ]]; then
+    grep -Eq '^[[:space:]]*config[[:space:]]+ZRAM_DEF_COMP_LZ4([[:space:]]|$)' drivers/block/zram/Kconfig || {
+      echo "ERROR: esta fuente no declara CONFIG_ZRAM_DEF_COMP_LZ4." >&2
+      exit 1
+    }
+    grep -qx 'CONFIG_ZRAM=y' .config || grep -qx 'CONFIG_ZRAM=m' .config || {
+      echo "ERROR: ZRAM no está habilitado en esta fuente." >&2
+      exit 1
+    }
+    grep -qx 'CONFIG_CRYPTO_LZ4=y' .config || {
+      echo "ERROR: LZ4 no está disponible como soporte integrado (CONFIG_CRYPTO_LZ4=y)." >&2
+      exit 1
+    }
+    ./scripts/config -e ZRAM_DEF_COMP_LZ4
+  fi
+
+  if [[ "$FPK_MGLRU" == "1" || "$FPK_ZRAM_LZ4" == "1" ]]; then
     make "${HOST_BUILD_ARGS[@]}" olddefconfig
+  fi
+  if [[ "$FPK_MGLRU" == "1" ]]; then
     grep -qx 'CONFIG_LRU_GEN_ENABLED=y' .config || {
       echo "ERROR: MGLRU no quedó habilitado después de olddefconfig." >&2
+      exit 1
+    }
+  fi
+  if [[ "$FPK_ZRAM_LZ4" == "1" ]]; then
+    grep -qx 'CONFIG_ZRAM_DEF_COMP_LZ4=y' .config || {
+      echo "ERROR: ZRAM LZ4 no quedó seleccionado después de olddefconfig." >&2
+      exit 1
+    }
+    grep -qx 'CONFIG_ZRAM_DEF_COMP="lz4"' .config || {
+      echo "ERROR: el algoritmo ZRAM predeterminado no quedó en lz4." >&2
       exit 1
     }
   fi
@@ -315,7 +354,13 @@ if [[ "$FPK" == "1" ]]; then
 fi
 if [[ "$FPK_MGLRU" == "1" ]]; then
   grep -qx 'CONFIG_LRU_GEN_ENABLED=y' .config || {
-    echo "ERROR: la variante FPK performance requiere CONFIG_LRU_GEN_ENABLED=y." >&2
+    echo "ERROR: la variante FPK requiere CONFIG_LRU_GEN_ENABLED=y." >&2
+    exit 1
+  }
+fi
+if [[ "$FPK_ZRAM_LZ4" == "1" ]]; then
+  grep -qx 'CONFIG_ZRAM_DEF_COMP_LZ4=y' .config || {
+    echo "ERROR: la variante FPK requiere CONFIG_ZRAM_DEF_COMP_LZ4=y." >&2
     exit 1
   }
 fi
@@ -386,8 +431,8 @@ done
   printf 'undervolt=unsupported\n'
 } > "$D/native-stack.txt"
 
-printf 'android=%s\nsource_sha256=%s\nfpk=%s\nfpk_mglru_requested=%s\nfpk_mglru_enabled=%s\nksu=%s\nksu_commit=%s\nbuilder=%s\nbuild_host=%s\nkbuild_build_timestamp=%s\nkernel_release=%s\n' \
-  "$AND" "$SRC_SHA" "$FPK" "$FPK_MGLRU" "$(config_state LRU_GEN_ENABLED)" "$KSU" "$([[ "$KSU" == "1" ]] && echo "$KSU_COMMIT" || echo "-")" \
+printf 'android=%s\nsource_sha256=%s\nfpk=%s\nfpk_mglru_requested=%s\nfpk_mglru_enabled=%s\nfpk_zram_lz4_requested=%s\nfpk_zram_default=%s\nksu=%s\nksu_commit=%s\nbuilder=%s\nbuild_host=%s\nkbuild_build_timestamp=%s\nkernel_release=%s\n' \
+  "$AND" "$SRC_SHA" "$FPK" "$FPK_MGLRU" "$(config_state LRU_GEN_ENABLED)" "$FPK_ZRAM_LZ4" "$(sed -n 's/^CONFIG_ZRAM_DEF_COMP="\(.*\)"/\1/p' .config | head -n1)" "$KSU" "$([[ "$KSU" == "1" ]] && echo "$KSU_COMMIT" || echo "-")" \
   "Ana Christy Vela" "ChristyGaming18" "$KBUILD_BUILD_TIMESTAMP" "$ACTUAL_KERNEL_RELEASE" > "$D/source.txt"
 
 (cd "$D" && find . -type f ! -name SHA256SUMS -exec sha256sum {} + | sort -k2 > SHA256SUMS)
