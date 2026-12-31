@@ -89,7 +89,7 @@ jobs:
           bash -n tools/fpk_baseline.sh
           bash -n tools/package.sh
           bash -n tools/create_anykernel3.sh
-          python3 -m py_compile tools/create_verification_bundle.py tools/verify_mkcompile.py tools/audit_samsung_gpu.py
+          python3 -m py_compile tools/create_verification_bundle.py tools/verify_mkcompile.py tools/audit_samsung_gpu.py tools/audit_samsung_cpu.py
           python3 tools/verify_mkcompile.py --self-test
 
       - name: Download and verify Samsung source
@@ -150,6 +150,17 @@ jobs:
           cat "$RUNNER_TEMP/fpk-work/dist/gpu-source-audit.txt"
           grep -qx 'AUDIT_STATUS=SOURCE_MATCHES_FOUND_REQUIRES_ENGINEERING_REVIEW' "$RUNNER_TEMP/fpk-work/dist/gpu-source-audit.txt" || {
             echo "::error::No se pudo identificar el DTS GPU y el driver Mali/Exynos de esta fuente Samsung."
+            exit 1
+          }
+
+      - name: Audit exact Samsung CPU / scheduler / thermal source
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/audit_samsung_cpu.py "$RUNNER_TEMP/fpk-work/src" "$RUNNER_TEMP/fpk-work/dist/cpu-source-audit.txt"
+          cat "$RUNNER_TEMP/fpk-work/dist/cpu-source-audit.txt"
+          grep -qx 'AUDIT_STATUS=SOURCE_MATCHES_FOUND_REQUIRES_ENGINEERING_REVIEW' "$RUNNER_TEMP/fpk-work/dist/cpu-source-audit.txt" || {
+            echo "::error::No se pudo identificar suficiente fuente CPU/scheduler/thermal para revisión."
             exit 1
           }
 
