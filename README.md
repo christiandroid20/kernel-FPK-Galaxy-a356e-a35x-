@@ -25,6 +25,20 @@ La identidad de `uname -r` se fija como `5.15.153-FPK-ChristyKernel(ChristyGamin
 
 Los perfiles no crean frecuencias ni voltajes nuevos. Las tablas cpufreq, el governor, el planificador y las restricciones térmicas/vendor siguen siendo autoridad.
 
+## Objetivo de experiencia premium y eficiencia
+
+La prioridad de ChristyKernel es una respuesta consistente, no un pico corto de frecuencia. La política de optimización se divide en:
+
+1. **Fluidez percibida:** minimizar latencia de entrada y variaciones de frame-time sin bloquear CPU/GPU en frecuencias altas.
+2. **Rendimiento sostenido:** coordinar CPU, Mali devfreq/DVFS, ancho de banda de memoria y scheduler, conservando los OPP y voltajes definidos por Samsung.
+3. **Eficiencia en reposo:** preservar CPU idle, GPU idle, suspensión, autosuspend y políticas de ahorro nativas; no mantener servicios residentes innecesarios.
+4. **Control térmico:** mantener intactos los thermal zones, trip points, cooling devices y restricciones OEM. No elevar temperaturas objetivo ni desactivar throttling.
+5. **Compatibilidad gráfica:** no sustituir OpenGL ES, Vulkan, EGL, HAL ni firmware GPU sin identificar versiones exactas, ABI, dependencias y compatibilidad demostrada con Mali-G68 MP5 / Exynos 1380.
+
+Antes de modificar una política se debe guardar un baseline del firmware exacto con `tools/fpk_baseline.sh`. La comparación debe usar la misma escena, resolución, brillo, modo de energía y temperatura inicial; registrar FPS promedio, 1% lows, frame-time, frecuencias, temperatura y consumo durante sesiones sostenidas. Los resultados deben distinguir mejoras sostenidas de boosts breves.
+
+No se aceptan valores OPP, voltajes, rutas sysfs o límites térmicos deducidos de otros dispositivos. Si una interfaz no está presente en las fuentes o en el firmware medido, permanece sin modificar.
+
 ## Compatibilidad y funciones preservadas
 
 - **Game Booster / Game Mode:** se conserva el original de Samsung. FPK no instala un Game Assist paralelo.
