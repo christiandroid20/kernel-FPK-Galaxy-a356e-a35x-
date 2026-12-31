@@ -5,10 +5,10 @@ on:
   workflow_dispatch:
     inputs:
       android_version:
-        description: Android source to build (v1 target is Android 15)
+        description: Samsung source version for the SM-A356E kernel build
         required: true
         type: choice
-        options: ['15']
+        options: ['15', '16', '17']
         default: '15'
       variant:
         description: FPK v1 Stock (FPK enabled, no root)
@@ -39,8 +39,8 @@ jobs:
         run: |
           set -euo pipefail
           case "$ANDROID_VERSION" in
-            15) VERSIONS='[15]' ;;
-            *) echo "::error::FPK v1 Stock está limitado a la fuente Android 15"; exit 2 ;;
+            15|16|17) VERSIONS="[$ANDROID_VERSION]" ;;
+            *) echo "::error::Versión Android no soportada: $ANDROID_VERSION (usa 15, 16 o 17)"; exit 2 ;;
           esac
           case "$VARIANT" in
             fpk-stock) ;;
