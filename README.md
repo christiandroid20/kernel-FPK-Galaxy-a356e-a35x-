@@ -8,7 +8,7 @@
 
 FPK Stock significa **sin root, pero con las implementaciones FPK habilitadas**. La variante v1 integra perfiles de CPU, conserva la identidad ChristyKernel y mantiene la seguridad y los controladores Samsung. KernelSU y Magisk no forman parte de esta versión.
 
-Base de trabajo: Samsung Android 15 para SM-A356E, Linux 5.15.153, SoC Exynos 1380. El ZIP de fuente se descarga como asset del release `samsung-sources` y el build verifica su SHA-256 antes de extraerlo.
+Base de trabajo: fuentes Samsung Android 15, 16 y 17 para SM-A356E, Linux 5.15.x, SoC Exynos 1380. El builder identifica la fuente por SHA-256 (no solo por el nombre del archivo) y descarga el asset correspondiente del release `samsung-sources`.
 
 ## Perfiles oficiales
 
@@ -39,12 +39,12 @@ No se añaden servicios residentes ni daemons FPK en v1. La meta es mantener la 
 
 En GitHub Actions → **FPK A35 kernel builder** → Run workflow:
 
-- Android source: **15** (predeterminado y objetivo inicial).
+- Android source: **15, 16 o 17** (elige una versión por ejecución; 15 es la predeterminada).
 - Variant: **fpk-stock**.
 - El workflow es manual (`workflow_dispatch`); no compila en pushes ni pull requests.
 - La build usa `FPK=1` y `KSU=0`.
 
-El script comprueba que EXT4/F2FS/EROFS queden integrados (=y), que el DDK Mali Valhall y kbase Samsung sigan presentes, que la identidad ChristyKernel sea correcta y que las protecciones Samsung permanezcan activas.
+El script acepta únicamente los tres ZIP Samsung registrados por SHA-256. La ejecución valida que la versión elegida coincida con la fuente descargada. Android 15 ya cuenta con una ejecución de Actions exitosa; Android 16 y 17 quedan habilitados para compilación y deben superar su propia ejecución antes de considerarse validados. El script comprueba que EXT4/F2FS/EROFS queden integrados (=y), que el DDK Mali Valhall y kbase Samsung sigan presentes, que la identidad ChristyKernel sea correcta y que las protecciones Samsung permanezcan activas.
 
 El artefacto de verificación es **NO FLASHABLE**. No es ZIP de recovery, boot.img ni paquete Odin.
 
