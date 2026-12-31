@@ -11,10 +11,10 @@ on:
         options: ['15', '16', '17', 'all']
         default: '15'
       variant:
-        description: FPK stock baseline or experimental MGLRU memory profile (no root)
+        description: Samsung baseline, MGLRU-only test, or MGLRU + ZRAM LZ4 profile
         required: true
         type: choice
-        options: [fpk-stock, fpk-performance]
+        options: [fpk-stock, fpk-mglru, fpk-performance]
         default: fpk-stock
 
 permissions:
@@ -44,7 +44,7 @@ jobs:
             *) echo "::error::Versión Android no soportada: $ANDROID_VERSION (usa 15, 16, 17 o all)"; exit 2 ;;
           esac
           case "$VARIANT" in
-            fpk-stock|fpk-performance) ;;
+            fpk-stock|fpk-mglru|fpk-performance) ;;
             *) echo "::error::Variante no soportada"; exit 2 ;;
           esac
           python3 - "$VERSIONS" >> "$GITHUB_OUTPUT" <<'PY'
@@ -136,7 +136,8 @@ jobs:
         env:
           FPK: "1"
           KSU: "0"
-          FPK_MGLRU: ${{ inputs.variant == 'fpk-performance' && '1' || '0' }}
+          FPK_MGLRU: ${{ (inputs.variant == 'fpk-mglru' || inputs.variant == 'fpk-performance') && '1' || '0' }}
+          FPK_ZRAM_LZ4: ${{ inputs.variant == 'fpk-performance' && '1' || '0' }}
         run: |
           set -euo pipefail
           bash build.sh "$RUNNER_TEMP/source.zip" "$RUNNER_TEMP/fpk-work"
@@ -145,7 +146,8 @@ jobs:
         env:
           EXPECTED_ANDROID: ${{ matrix.android }}
           EXPECTED_FPK: "1"
-          EXPECTED_MGLRU: ${{ inputs.variant == 'fpk-performance' && '1' || '0' }}
+          EXPECTED_MGLRU: ${{ (inputs.variant == 'fpk-mglru' || inputs.variant == 'fpk-performance') && '1' || '0' }}
+          EXPECTED_ZRAM_LZ4: ${{ inputs.variant == 'fpk-performance' && '1' || '0' }}
           DETECTED_FILE: ${{ runner.temp }}/fpk-work/dist/source.txt
         run: |
           set -euo pipefail
@@ -154,6 +156,10 @@ jobs:
           grep -qx "fpk_mglru_requested=$EXPECTED_MGLRU" "$DETECTED_FILE"
           if [[ "$EXPECTED_MGLRU" == "1" ]]; then
             grep -qx 'fpk_mglru_enabled=y' "$DETECTED_FILE"
+          fi
+          grep -qx "fpk_zram_lz4_requested=$EXPECTED_ZRAM_LZ4" "$DETECTED_FILE"
+          if [[ "$EXPECTED_ZRAM_LZ4" == "1" ]]; then
+            grep -qx 'fpk_zram_default=lz4' "$DETECTED_FILE"
           fi
           grep -qx "ksu=0" "$DETECTED_FILE"
 
