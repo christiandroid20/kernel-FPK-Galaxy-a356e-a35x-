@@ -16,6 +16,8 @@ public final class CoreTest {
 
         String api2="api=2\ncpu_profiles=Galaxy S Mode,Gaming Mode,Balanced Mode,Interactive Mode,PowerSave Mode,Undervolt Mode\nundervolt=unsupported_no_validated_voltage_control\n";
         check(Core.supportsProfile(api2,"Galaxy S Mode"),"find API 2 profile");
+        check(Core.isProfileActive(api2,"Galaxy S Mode","Galaxy S Mode"),"recognize active API 2 profile");
+        check("Gaming Mode".equals(Core.profileLabel(api2,"Gaming Mode")),"preserve API 2 UI profile label");
         check("Galaxy S Mode".equals(Core.kernelProfileName(api2,"Galaxy S Mode")),"preserve API 2 token");
         check(Core.supportsProfile(api2,"Undervolt Mode"),"detect unsupported API 2 entry");
         check(!Core.isUndervoltSupported(api2),"undervolt stays unsupported");
@@ -23,6 +25,9 @@ public final class CoreTest {
 
         String api1="api=1\ncpu_profiles=balanced,interactive,gaming,powersave,performance\n";
         check("performance".equals(Core.kernelProfileName(api1,"Galaxy S Mode")),"map Galaxy S Mode to legacy performance");
+        check(Core.isProfileActive(api1,"performance","Galaxy S Mode"),"recognize active legacy Galaxy S profile");
+        check("Galaxy S Mode".equals(Core.profileLabel(api1,"performance")),"show legacy profile as friendly UI label");
+        check(!Core.isProfileActive(api1,"balanced","Galaxy S Mode"),"do not mark a different legacy profile active");
         check("gaming".equals(Core.kernelProfileName(api1,"Gaming Mode")),"map Gaming Mode to legacy gaming");
         check("balanced".equals(Core.kernelProfileName(api1,"Balanced Mode")),"map Balanced Mode to legacy balanced");
         check("interactive".equals(Core.kernelProfileName(api1,"Interactive Mode")),"map Interactive Mode to legacy interactive");
