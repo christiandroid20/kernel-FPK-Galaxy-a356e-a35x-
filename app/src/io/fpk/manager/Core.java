@@ -71,6 +71,17 @@ public final class Core {
     public static boolean supportsProfile(String caps,String profile){
         return kernelProfileName(caps,profile)!=null;
     }
+    /** Compare a kernel-reported token with the visible profile, including legacy API 1 names. */
+    public static boolean isProfileActive(String caps,String currentProfile,String profile){
+        String token=kernelProfileName(caps,profile);
+        return token!=null&&token.equals(currentProfile);
+    }
+    /** Return the UI label for the active profile, preserving unknown kernel tokens for diagnosis. */
+    public static String profileLabel(String caps,String currentProfile){
+        if(currentProfile==null||currentProfile.trim().isEmpty()||"No disponible".equals(currentProfile))return "No disponible";
+        for(String profile:PROFILES)if(isProfileActive(caps,currentProfile,profile))return profile;
+        return currentProfile;
+    }
     public static boolean isUndervoltSupported(String caps){
         if(caps==null)return false;
         for(String line:caps.split("\\n"))if(line.startsWith("undervolt="))return "supported".equalsIgnoreCase(line.substring(10).trim());
