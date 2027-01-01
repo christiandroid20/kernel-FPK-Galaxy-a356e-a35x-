@@ -12,13 +12,30 @@ public final class Core {
     public static final String[] PROFILES={"Galaxy S Mode","Gaming Mode","Balanced Mode","Interactive Mode","PowerSave Mode","Undervolt Mode"};
     private static long previousTotal=-1,previousIdle=-1;
     private Core(){}
+    public enum NodeState { READABLE, BLOCKED, MISSING, UNKNOWN, ERROR }
+    public static final class NodeRead {
+        public final NodeState state;
+        public final String value,detail;
+        public final boolean present;
+        NodeRead(NodeState s,String v,String d,boolean p){state=s;value=v;detail=d;present=p;}
+        public boolean isReadable(){return state==NodeState.READABLE;}
+    }
     public static final class Snapshot {
         public final String kernel,cpuFrequency,gpuFrequency,temperature,cpuProfile,cpuCapabilities,gpuInfo,cpuGovernor;
-        public final boolean fpkPresent,gpuPresent;
+        public final boolean fpkPresent,fpkReadable,gpuPresent;
+        public final NodeState profileNodeState,capabilitiesNodeState;
+        public final String profileReadDetail,capabilitiesReadDetail;
         public final int cpuUsage,cpuCores;
         Snapshot(String k,String cf,String gf,String t,String p,String c,String g,String gov,boolean f,boolean gpu,int usage,int cores){
+            this(k,cf,gf,t,p,c,g,gov,f?NodeState.READABLE:NodeState.MISSING,
+                 f?NodeState.READABLE:NodeState.MISSING,f,f,gpu,usage,cores,"","");
+        }
+        Snapshot(String k,String cf,String gf,String t,String p,String c,String g,String gov,
+                 NodeState ps,NodeState cs,boolean f,boolean readable,boolean gpu,int usage,int cores,
+                 String pd,String cd){
             kernel=k;cpuFrequency=cf;gpuFrequency=gf;temperature=t;cpuProfile=p;cpuCapabilities=c;gpuInfo=g;cpuGovernor=gov;
-            fpkPresent=f;gpuPresent=gpu;cpuUsage=usage;cpuCores=cores;
+            profileNodeState=ps;capabilitiesNodeState=cs;fpkPresent=f;fpkReadable=readable;gpuPresent=gpu;
+            cpuUsage=usage;cpuCores=cores;profileReadDetail=pd;capabilitiesReadDetail=cd;
         }
     }
     public static String read(String path){
@@ -31,6 +48,43 @@ public final class Core {
             }
             String value=out.toString().trim();return value.isEmpty()?"No disponible":value;
         }catch(IOException|SecurityException e){return "No disponible";}
+    }
+    /**
+     * Reads an FPK sysfs endpoint without relying on File.canRead(), which can
+     * conflate Unix mode bits, SELinux policy and framework access checks.
+     */
+    public static NodeRead readNode(String path){
+        StringBuilder out=new StringBuilder();
+        try(BufferedReader r=new BufferedReader(new FileReader(path))){
+            String line;
+            while((line=r.readLine())!=null){
+                if(out.length()>4096)break;
+                if(out.length()>0)out.append('\n');
+                out.append(line);
+            }
+            String value=out.toString().trim();
+            if(value.isEmpty())return new NodeRead(NodeState.ERROR,"","El nodo respondió vacío.",true);
+            return new NodeRead(NodeState.READABLE,value,"Lectura correcta.",true);
+        }catch(SecurityException e){
+            return new NodeRead(NodeState.BLOCKED,"",safeMessage(e),true);
+        }catch(IOException e){
+            String message=safeMessage(e);
+            String lower=message.toLowerCase(Locale.ROOT);
+            if(lower.contains("eacces")||lower.contains("eperm")||lower.contains("permission denied")||
+               lower.contains("operation not permitted")){
+                return new NodeRead(NodeState.BLOCKED,"",message,true);
+            }
+            if(lower.contains("enoent")||lower.contains("no such file")||lower.contains("not found")){
+                return new NodeRead(NodeState.MISSING,"",message,false);
+            }
+            boolean present=false;
+            try{present=new File(path).exists();}catch(SecurityException ignored){}
+            return new NodeRead(present?NodeState.ERROR:NodeState.UNKNOWN,"",message,present);
+        }
+    }
+    private static String safeMessage(Exception e){
+        String m=e.getMessage();
+        return m==null||m.trim().isEmpty()?e.getClass().getSimpleName():m;
     }
     private static String firstLine(String path){
         String v=read(path);if("No disponible".equals(v))return v;
@@ -127,25 +181,36 @@ public final class Core {
         return hot==Double.NEGATIVE_INFINITY?"No disponible":String.format(Locale.US,"%.1f °C%s",hot,"No disponible".equals(type)?"":" · "+type);
     }
     public static Snapshot inspect(){
-        String p=read(PROFILE_NODE),c=read(CAPABILITIES_NODE);
+        NodeRead pNode=readNode(PROFILE_NODE),cNode=readNode(CAPABILITIES_NODE);
+        String p=pNode.isReadable()?pNode.value:"No disponible";
+        String c=cNode.isReadable()?cNode.value:"No disponible";
         String g=first("/sys/class/kgsl/kgsl-3d0/gpuclk","/sys/kernel/gpu/gpu_clock","/sys/kernel/gpu/gpu_freq","/sys/devices/platform/11800000.mali/clock");
         String table=read("/sys/kernel/gpu/gpu_freq_table"),k=read("/proc/sys/kernel/osrelease");
         String gov=read("/sys/devices/system/cpu/cpufreq/policy0/scaling_governor");
-        boolean f=!"No disponible".equals(p)&&!"No disponible".equals(c),gpu=!"No disponible".equals(g)||!"No disponible".equals(table);
-        return new Snapshot(k,cpuFrequency(),g,temperature(),p,c,gpu?"Frecuencia: "+g+"\nTabla: "+table:"No se encontró una interfaz GPU legible",gov,f,gpu,cpuUsage(),countCores());
+        boolean f=pNode.present&&cNode.present,readable=pNode.isReadable()&&cNode.isReadable();
+        boolean gpu=!"No disponible".equals(g)||!"No disponible".equals(table);
+        return new Snapshot(k,cpuFrequency(),g,temperature(),p,c,gpu?"Frecuencia: "+g+"\nTabla: "+table:"No se encontró una interfaz GPU legible",
+            gov,pNode.state,cNode.state,f,readable,gpu,cpuUsage(),countCores(),pNode.detail,cNode.detail);
     }
-    /** Report ABI connectivity only when both read-only endpoints are available. */
+    /** Distinguish an absent ABI from an existing sysfs node blocked by SELinux or permissions. */
     public static String connectionLabel(Snapshot s){
         if(s==null)return "FPK: esperando lectura";
-        boolean profile=!"No disponible".equals(s.cpuProfile);
-        boolean caps=!"No disponible".equals(s.cpuCapabilities);
-        if(profile&&caps){
+        if(s.fpkReadable){
             String api="desconocida";
             for(String line:s.cpuCapabilities.split("\\n"))if(line.startsWith("api=")){api=line.substring(4).trim();break;}
             return "FPK conectado · ABI "+api;
         }
-        if(profile||caps)return "FPK parcialmente detectado · interfaz incompleta";
-        return "FPK no detectado · kernel sin ABI FPK legible";
+        if(s.fpkPresent){
+            if(s.profileNodeState==NodeState.BLOCKED||s.capabilitiesNodeState==NodeState.BLOCKED)
+                return "FPK detectado · lectura bloqueada por permisos/SELinux";
+            return "FPK detectado · error de lectura de la interfaz";
+        }
+        boolean onePresent=s.profileNodeState==NodeState.READABLE||s.profileNodeState==NodeState.BLOCKED||
+            s.capabilitiesNodeState==NodeState.READABLE||s.capabilitiesNodeState==NodeState.BLOCKED;
+        if(onePresent)return "FPK parcialmente detectado · falta un nodo de la ABI";
+        if(s.profileNodeState==NodeState.MISSING&&s.capabilitiesNodeState==NodeState.MISSING)
+            return "FPK no detectado · los nodos ABI no existen";
+        return "FPK no verificable · Android no permite comprobar la interfaz";
     }
     public static String inventory(Snapshot s){
         return "Kernel: "+s.kernel+"\nCPU: "+s.cpuUsage+"%\nNúcleos: "+s.cpuCores+"\nFrecuencia CPU: "+s.cpuFrequency+
