@@ -1,7 +1,7 @@
 name: "FPK Manager APK — APP ONLY"
 on:
   push:
-    branches: [work/fpk-integration-audit, feature/fpk-manager-0.6.5-control]
+    branches: [work/fpk-integration-audit, feature/fpk-manager-0.6.5-control, work/fpk-manager-0.6.5-audit-fixes]
     paths: ["app/**", "build.gradle", "settings.gradle", "gradle.properties", ".github/workflows/manager-apk.yml"]
   workflow_dispatch:
 permissions: { contents: read }
