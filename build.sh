@@ -354,8 +354,16 @@ if not match:
 value = match.group(1)
 if "ChristyKernel" in value:
     raise SystemExit("ERROR: la firma del kernel debe aparecer en uname -r, no duplicada en uname -v.")
-if not value.endswith(sys.argv[2]):
-    raise SystemExit("ERROR: UTS_VERSION no termina con el timestamp dinámico de esta compilación.")
+# Samsung's mkcompile_h builds UTS_VERSION with an unquoted echo.
+# Shell word splitting collapses date's space-padded day (%e), e.g.
+# "Jan  1" becomes "Jan 1". Compare against that exact normalized form
+# without modifying Samsung's mkcompile_h or its timestamp generation.
+expected_timestamp = " ".join(sys.argv[2].split())
+if not value.endswith(expected_timestamp):
+    raise SystemExit(
+        "ERROR: UTS_VERSION no termina con el timestamp dinámico normalizado "
+        f"({expected_timestamp!r}); valor obtenido: {value!r}."
+    )
 if len(value.encode("ascii")) > 64:
     raise SystemExit(f"ERROR: UTS_VERSION excede 64 bytes ({len(value)}).")
 print("UTS_VERSION verificado:", value)
