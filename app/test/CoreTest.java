@@ -33,6 +33,11 @@ public final class CoreTest {
         check("interactive".equals(Core.kernelProfileName(api1,"Interactive Mode")),"map Interactive Mode to legacy interactive");
         check("powersave".equals(Core.kernelProfileName(api1,"PowerSave Mode")),"map PowerSave Mode to legacy powersave");
         check(!Core.supportsProfile(api1,"Undervolt Mode"),"legacy ABI does not expose undervolt");
+        Core.Snapshot connected=new Core.Snapshot("5.15","—","—","—","performance",api1,"—","—",true,false,0,8);
+        check(Core.connectionLabel(connected).contains("FPK conectado · ABI 1"),"report connected legacy ABI");
+        Core.Snapshot partial=new Core.Snapshot("5.15","—","—","—","No disponible",api1,"—","—",false,false,0,8);
+        check(Core.connectionLabel(partial).contains("parcialmente detectado"),"do not report partial ABI as connected");
+
         check(Core.profileDescription("Gaming Mode",api1).contains("50%"),"accurate legacy gaming description");
 
         check(RootAccess.isRootIdentity("uid=0(root) gid=0(root)"),"recognize root identity");
