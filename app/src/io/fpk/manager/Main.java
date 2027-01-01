@@ -88,11 +88,11 @@ public class Main extends Activity {
         LinearLayout active=card();cap(active,"PERFIL ACTIVO EN EL KERNEL");profileValue=label(snapshot==null?"Leyendo…":Core.profileLabel(snapshot.cpuCapabilities,snapshot.cpuProfile),18,t.text(),true);active.addView(profileValue);add(body,active);
         for(String p:Core.PROFILES){final String profile=p;boolean supported=snapshot!=null&&Core.supportsProfile(snapshot.cpuCapabilities,p);boolean writable=RootAccess.isKnownProfile(p);
             LinearLayout c=card();cap(c,p);c.addView(label(Core.profileDescription(p,snapshot==null?null:snapshot.cpuCapabilities),12,t.secondary(),false));
-            boolean active=snapshot!=null&&Core.isProfileActive(snapshot.cpuCapabilities,snapshot.cpuProfile,p);
-            String state=!supported?"No anunciado por este kernel":!writable?"No implementado":active?"ACTIVO":"Disponible";
+            boolean isActive=snapshot!=null&&Core.isProfileActive(snapshot.cpuCapabilities,snapshot.cpuProfile,p);
+            String state=!supported?"No anunciado por este kernel":!writable?"No implementado":isActive?"ACTIVO":"Disponible";
             TextView status=label(state,10,!supported||!writable?t.secondary():t.accent(),true);status.setPadding(0,d(8),0,0);c.addView(status);
-            Button apply=button(active?"Perfil activo":"Aplicar "+p,true);
-            apply.setEnabled(supported&&writable&&!active);apply.setAlpha(apply.isEnabled()?1f:0.45f);
+            Button apply=button(isActive?"Perfil activo":"Aplicar "+p,true);
+            apply.setEnabled(supported&&writable&&!isActive);apply.setAlpha(apply.isEnabled()?1f:0.45f);
             apply.setOnClickListener(v->confirmApply(profile));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,d(44));lp.topMargin=d(10);c.addView(apply,lp);add(body,c);
         }
         info("ACCESO PRIVILEGIADO","Aplicar requiere root (KernelSU, Magisk u otro proveedor compatible). En FPK Stock sin root, la detección y lectura funcionan, pero Android no permite escribir sysfs.");
