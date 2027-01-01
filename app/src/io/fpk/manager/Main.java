@@ -148,9 +148,11 @@ public class Main extends Activity {
         if(deviceValue!=null)deviceValue.setText(Build.MANUFACTURER+" "+Build.MODEL);if(kernelValue!=null)kernelValue.setText("Linux "+s.kernel);
         if(fpkValue!=null)fpkValue.setText("FPK: "+(s.fpkPresent?"detectado":"no detectado")+"\nPerfil: "+s.cpuProfile+"\n\n"+s.cpuCapabilities);
         if(profileValue!=null)profileValue.setText(Core.profileLabel(s.cpuCapabilities,s.cpuProfile));
-        if(activeModeValue!=null)activeModeValue.setText(s.fpkPresent?Core.profileLabel(s.cpuCapabilities,s.cpuProfile):"Sin interfaz FPK");
+        boolean hasProfile=!"No disponible".equals(s.cpuProfile),hasCapabilities=!"No disponible".equals(s.cpuCapabilities);
+        boolean partialFpk=hasProfile||hasCapabilities;
+        if(activeModeValue!=null)activeModeValue.setText(s.fpkPresent?Core.profileLabel(s.cpuCapabilities,s.cpuProfile):partialFpk?"Interfaz incompleta":"Sin interfaz FPK");
         if(activeModeMeta!=null)activeModeMeta.setText(Core.connectionLabel(s)+(s.fpkPresent?" · lectura en vivo del kernel":" · no se puede confirmar un perfil FPK"));
-        if(activeModeChip!=null){activeModeChip.setText(s.fpkPresent?"CONECTADO":"NO DETECTADO");activeModeChip.setTextColor(s.fpkPresent?t.accent():t.secondary());}
+        if(activeModeChip!=null){activeModeChip.setText(s.fpkPresent?"CONECTADO":partialFpk?"PARCIAL":"NO DETECTADO");activeModeChip.setTextColor(s.fpkPresent?t.accent():t.secondary());}
         if(logValue!=null)logValue.setText(Actions.prefs(this).getString("log","Todavía no hay registros."));
     }
     private void showFatal(Throwable e){TextView v=label("FPK Manager no pudo iniciar.\n\n"+e.getClass().getSimpleName()+": "+e.getMessage(),14,Color.WHITE,false);v.setPadding(d(24),d(30),d(24),d(30));v.setBackgroundColor(Color.rgb(20,18,27));setContentView(v);}
