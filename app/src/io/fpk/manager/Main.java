@@ -103,7 +103,7 @@ public class Main extends Activity {
             LinearLayout c=card();cap(c,p);c.addView(label(Core.profileDescription(p,snapshot==null?null:snapshot.cpuCapabilities),12,t.secondary(),false));
             boolean isActive=snapshot!=null&&snapshot.fpkReadable&&Core.isProfileActive(snapshot.cpuCapabilities,snapshot.cpuProfile,p);
             String state=readBlocked?"Lectura bloqueada: no se puede validar":!supported?"No anunciado por este kernel":!writable?"No implementado":isActive?"ACTIVO":"Disponible";
-            TextView status=label(state,10,readBlocked?t.warning():!supported||!writable?t.secondary():t.accent(),true);status.setPadding(0,d(8),0,0);c.addView(status);
+            TextView status=label(state,10,readBlocked?t.secondary():!supported||!writable?t.secondary():t.accent(),true);status.setPadding(0,d(8),0,0);c.addView(status);
             Button apply=button(isActive?"Perfil activo":"Aplicar "+p,true);
             apply.setEnabled(supported&&writable&&!isActive);apply.setAlpha(apply.isEnabled()?1f:0.45f);
             apply.setOnClickListener(v->confirmApply(profile));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,d(44));lp.topMargin=d(10);c.addView(apply,lp);add(body,c);
@@ -162,7 +162,7 @@ public class Main extends Activity {
             String state=s.fpkReadable?"CONECTADO":s.fpkPresent?"ACCESO BLOQUEADO":anyNode?"PARCIAL":
                 (s.profileNodeState==Core.NodeState.MISSING&&s.capabilitiesNodeState==Core.NodeState.MISSING?"SIN ABI":"NO VERIFICABLE");
             activeModeChip.setText(state);
-            activeModeChip.setTextColor(s.fpkReadable?t.accent():s.fpkPresent?t.warning():t.secondary());
+            activeModeChip.setTextColor(s.fpkReadable?t.accent():s.fpkPresent?t.secondary():t.secondary());
         }
         if(logValue!=null)logValue.setText(Actions.prefs(this).getString("log","Todavía no hay registros."));
     }
