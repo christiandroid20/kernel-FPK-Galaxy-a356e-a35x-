@@ -1,3 +1,4 @@
+# FPK Manager app-only CI
 name: "FPK Manager APK — APP ONLY"
 on:
   push:
