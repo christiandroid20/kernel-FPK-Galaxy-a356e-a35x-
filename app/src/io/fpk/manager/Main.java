@@ -16,7 +16,7 @@ public class Main extends Activity {
     private Core.Snapshot snapshot; private String selected="OVERVIEW";
     private boolean busy,ready,immersive;
     private String lastProfileUiKey="";
-    private TextView cpuValue,cpuMeta,gpuValue,gpuMeta,tempValue,batteryValue,deviceValue,kernelValue,fpkValue,profileValue,stamp,rootValue,logValue;
+    private TextView cpuValue,cpuMeta,gpuValue,gpuMeta,tempValue,batteryValue,deviceValue,kernelValue,fpkValue,profileValue,stamp,rootValue,logValue,activeModeValue,activeModeMeta,activeModeChip;
     private ProgressBar cpuBar,batteryBar;
     private final Runnable tick=new Runnable(){public void run(){refresh();handler.postDelayed(this,2500);}};
     private int d(int n){return t.dp(n);}
@@ -60,12 +60,12 @@ public class Main extends Activity {
     }
     private void styleNav(){if(nav==null)return;for(int i=0;i<nav.getChildCount();i++){Button b=(Button)nav.getChildAt(i);boolean a=String.valueOf(b.getTag()).equals(selected);b.setTextColor(a?t.background():t.text());b.setBackground(t.rounded(a?t.accent():t.surface(),t.stroke(),t.buttonRadius()));}}
     private void applyImmersive(){View v=getWindow().getDecorView();if(Build.VERSION.SDK_INT>=30){WindowInsetsController c=v.getWindowInsetsController();if(c!=null){c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);if(immersive)c.hide(WindowInsets.Type.systemBars());else c.show(WindowInsets.Type.systemBars());}}else{v.setSystemUiVisibility(immersive?(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY|View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_LAYOUT_STABLE):View.SYSTEM_UI_FLAG_LAYOUT_STABLE);}}
-    private void showPage(String p){selected=p;body.removeAllViews();styleNav();cpuValue=cpuMeta=gpuValue=gpuMeta=tempValue=batteryValue=deviceValue=kernelValue=fpkValue=profileValue=stamp=rootValue=logValue=null;cpuBar=batteryBar=null;
+    private void showPage(String p){selected=p;body.removeAllViews();styleNav();cpuValue=cpuMeta=gpuValue=gpuMeta=tempValue=batteryValue=deviceValue=kernelValue=fpkValue=profileValue=stamp=rootValue=logValue=null;cpuBar=batteryBar=null;activeModeValue=activeModeMeta=activeModeChip=null;
         switch(p){case "CPU":cpuPage();break;case "GPU":gpuPage();break;case "PROFILES":profilesPage();break;case "KERNEL":kernelPage();break;case "LOG":logPage();break;default:overviewPage();}
         if(snapshot!=null)renderSnapshot(snapshot);refresh();
     }
     private void overviewPage(){
-        title("DEVICE OVERVIEW / LIVE","Tu Galaxy A35","Estado del dispositivo y del ChristyKernel");themePicker();appearancePicker();immersionPicker();
+        title("DEVICE OVERVIEW / LIVE","Tu Galaxy A35","Estado del dispositivo y del ChristyKernel");themePicker();appearancePicker();immersionPicker();modeStatusCard();
         LinearLayout c=card();c.setBackground(t.heroDrawable());cap(c,"CPU LOAD");cpuValue=label("— %",38,t.text(),true);c.addView(cpuValue);cpuMeta=label("Esperando telemetría…",12,t.secondary(),false);c.addView(cpuMeta);cpuBar=meter(c);add(body,c);
         LinearLayout row=new LinearLayout(this);LinearLayout g=card(),th=card();cap(g,"GRAPHICS");gpuValue=label("—",20,t.text(),true);g.addView(gpuValue);gpuMeta=label("GPU telemetry",10,t.secondary(),false);g.addView(gpuMeta);cap(th,"THERMAL");tempValue=label("—",20,t.text(),true);th.addView(tempValue);row.addView(g,new LinearLayout.LayoutParams(0,-2,1));LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(0,-2,1);rp.leftMargin=d(10);row.addView(th,rp);add(body,row);
         LinearLayout bat=card();cap(bat,"BATTERY");batteryValue=label("—",21,t.text(),true);bat.addView(batteryValue);batteryBar=meter(bat);add(body,bat);
@@ -80,6 +80,18 @@ public class Main extends Activity {
         for(int i=0;i<3;i++){final String val=vals[i];Button b=button(names[i],cur.equals(val));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-2,d(36));lp.leftMargin=d(5);r.addView(b,lp);b.setOnClickListener(v->{Actions.prefs(this).edit().putString("appearance",val).apply();recreate();});}c.addView(r);add(body,c);
     }
     private void immersionPicker(){LinearLayout c=card();LinearLayout r=new LinearLayout(this);r.setGravity(Gravity.CENTER_VERTICAL);r.addView(label("PANTALLA INMERSIVA",10,t.accent(),true),new LinearLayout.LayoutParams(0,-2,1));Switch sw=new Switch(this);sw.setChecked(immersive);sw.setText(immersive?"ACTIVA":"DESACTIVADA");sw.setOnCheckedChangeListener((v,on)->{immersive=on;Actions.prefs(this).edit().putBoolean("immersive",on).apply();applyImmersive();});r.addView(sw);c.addView(r);add(body,c);}
+    private void modeStatusCard(){
+        LinearLayout c=card();cap(c,"MODO ACTUAL DEL TELÉFONO");
+        LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);
+        activeModeValue=label("Consultando kernel…",22,t.text(),true);
+        row.addView(activeModeValue,new LinearLayout.LayoutParams(0,-2,1));
+        activeModeChip=label("LEYENDO",9,t.accent(),true);activeModeChip.setPadding(d(10),d(7),d(10),d(7));
+        activeModeChip.setBackground(t.rounded(t.surfaceAlt(),t.stroke(),18));row.addView(activeModeChip);
+        c.addView(row);gap(c,5);
+        activeModeMeta=label("Esperando lectura de /sys/kernel/fpk",11,t.secondary(),false);c.addView(activeModeMeta);
+        add(body,c);
+    }
+
     private void cpuPage(){title("PROCESSOR","CPU monitor","Telemetría real expuesta por Android y el kernel");LinearLayout c=card();cap(c,"CPU UTILIZATION");cpuValue=label("— %",38,t.text(),true);c.addView(cpuValue);cpuMeta=label("Núcleos · frecuencia · governor",12,t.secondary(),false);c.addView(cpuMeta);cpuBar=meter(c);add(body,c);info("GOVERNOR ACTUAL","Se muestra como diagnóstico. El kernel FPK actual no ofrece un control validado para cambiar governors.");}
     private void gpuPage(){title("GRAPHICS","GPU monitor","Estado visible de la interfaz Mali/Samsung");LinearLayout c=card();cap(c,"GPU STATUS");gpuValue=label("Buscando interfaz…",21,t.text(),true);c.addView(gpuValue);gpuMeta=label("Frecuencia: —",12,t.secondary(),false);c.addView(gpuMeta);add(body,c);info("CONTROL GPU","La GPU continúa bajo control del driver Samsung y Game Booster. No se escriben nodos Mali no validados.");}
     private void profilesPage(){
@@ -135,7 +147,11 @@ public class Main extends Activity {
         if(gpuValue!=null)gpuValue.setText(s.gpuPresent?"Interfaz detectada":"No disponible");if(gpuMeta!=null)gpuMeta.setText(s.gpuInfo);if(tempValue!=null)tempValue.setText(s.temperature);
         if(deviceValue!=null)deviceValue.setText(Build.MANUFACTURER+" "+Build.MODEL);if(kernelValue!=null)kernelValue.setText("Linux "+s.kernel);
         if(fpkValue!=null)fpkValue.setText("FPK: "+(s.fpkPresent?"detectado":"no detectado")+"\nPerfil: "+s.cpuProfile+"\n\n"+s.cpuCapabilities);
-        if(profileValue!=null)profileValue.setText(Core.profileLabel(s.cpuCapabilities,s.cpuProfile));if(logValue!=null)logValue.setText(Actions.prefs(this).getString("log","Todavía no hay registros."));
+        if(profileValue!=null)profileValue.setText(Core.profileLabel(s.cpuCapabilities,s.cpuProfile));
+        if(activeModeValue!=null)activeModeValue.setText(s.fpkPresent?Core.profileLabel(s.cpuCapabilities,s.cpuProfile):"Sin interfaz FPK");
+        if(activeModeMeta!=null)activeModeMeta.setText(Core.connectionLabel(s)+(s.fpkPresent?" · lectura en vivo del kernel":" · no se puede confirmar un perfil FPK"));
+        if(activeModeChip!=null){activeModeChip.setText(s.fpkPresent?"CONECTADO":"NO DETECTADO");activeModeChip.setTextColor(s.fpkPresent?t.accent():t.secondary());}
+        if(logValue!=null)logValue.setText(Actions.prefs(this).getString("log","Todavía no hay registros."));
     }
     private void showFatal(Throwable e){TextView v=label("FPK Manager no pudo iniciar.\n\n"+e.getClass().getSimpleName()+": "+e.getMessage(),14,Color.WHITE,false);v.setPadding(d(24),d(30),d(24),d(30));v.setBackgroundColor(Color.rgb(20,18,27));setContentView(v);}
 }
