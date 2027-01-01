@@ -85,13 +85,14 @@ public class Main extends Activity {
     private void profilesPage(){
         lastProfileUiKey=snapshot==null?"":snapshot.cpuProfile+"|"+snapshot.cpuCapabilities;
         title("FPK PERFORMANCE","Perfiles de rendimiento","Elige un perfil y aplícalo al kernel con autorización root.");
-        LinearLayout active=card();cap(active,"PERFIL ACTIVO EN EL KERNEL");profileValue=label(snapshot==null?"Leyendo…":snapshot.cpuProfile,18,t.text(),true);active.addView(profileValue);add(body,active);
+        LinearLayout active=card();cap(active,"PERFIL ACTIVO EN EL KERNEL");profileValue=label(snapshot==null?"Leyendo…":Core.profileLabel(snapshot.cpuCapabilities,snapshot.cpuProfile),18,t.text(),true);active.addView(profileValue);add(body,active);
         for(String p:Core.PROFILES){final String profile=p;boolean supported=snapshot!=null&&Core.supportsProfile(snapshot.cpuCapabilities,p);boolean writable=RootAccess.isKnownProfile(p);
             LinearLayout c=card();cap(c,p);c.addView(label(Core.profileDescription(p,snapshot==null?null:snapshot.cpuCapabilities),12,t.secondary(),false));
-            String state=!supported?"No anunciado por este kernel":!writable?"No implementado":p.equals(snapshot==null?"":snapshot.cpuProfile)?"ACTIVO":"Disponible";
+            boolean active=snapshot!=null&&Core.isProfileActive(snapshot.cpuCapabilities,snapshot.cpuProfile,p);
+            String state=!supported?"No anunciado por este kernel":!writable?"No implementado":active?"ACTIVO":"Disponible";
             TextView status=label(state,10,!supported||!writable?t.secondary():t.accent(),true);status.setPadding(0,d(8),0,0);c.addView(status);
-            Button apply=button(p.equals(snapshot==null?"":snapshot.cpuProfile)?"Perfil activo":"Aplicar "+p,true);
-            apply.setEnabled(supported&&writable&&!p.equals(snapshot==null?"":snapshot.cpuProfile));apply.setAlpha(apply.isEnabled()?1f:0.45f);
+            Button apply=button(active?"Perfil activo":"Aplicar "+p,true);
+            apply.setEnabled(supported&&writable&&!active);apply.setAlpha(apply.isEnabled()?1f:0.45f);
             apply.setOnClickListener(v->confirmApply(profile));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,d(44));lp.topMargin=d(10);c.addView(apply,lp);add(body,c);
         }
         info("ACCESO PRIVILEGIADO","Aplicar requiere root (KernelSU, Magisk u otro proveedor compatible). En FPK Stock sin root, la detección y lectura funcionan, pero Android no permite escribir sysfs.");
@@ -134,7 +135,7 @@ public class Main extends Activity {
         if(gpuValue!=null)gpuValue.setText(s.gpuPresent?"Interfaz detectada":"No disponible");if(gpuMeta!=null)gpuMeta.setText(s.gpuInfo);if(tempValue!=null)tempValue.setText(s.temperature);
         if(deviceValue!=null)deviceValue.setText(Build.MANUFACTURER+" "+Build.MODEL);if(kernelValue!=null)kernelValue.setText("Linux "+s.kernel);
         if(fpkValue!=null)fpkValue.setText("FPK: "+(s.fpkPresent?"detectado":"no detectado")+"\nPerfil: "+s.cpuProfile+"\n\n"+s.cpuCapabilities);
-        if(profileValue!=null)profileValue.setText(s.cpuProfile);if(logValue!=null)logValue.setText(Actions.prefs(this).getString("log","Todavía no hay registros."));
+        if(profileValue!=null)profileValue.setText(Core.profileLabel(s.cpuCapabilities,s.cpuProfile));if(logValue!=null)logValue.setText(Actions.prefs(this).getString("log","Todavía no hay registros."));
     }
     private void showFatal(Throwable e){TextView v=label("FPK Manager no pudo iniciar.\n\n"+e.getClass().getSimpleName()+": "+e.getMessage(),14,Color.WHITE,false);v.setPadding(d(24),d(30),d(24),d(30));v.setBackgroundColor(Color.rgb(20,18,27));setContentView(v);}
 }
