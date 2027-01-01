@@ -131,8 +131,21 @@ public final class Core {
         String g=first("/sys/class/kgsl/kgsl-3d0/gpuclk","/sys/kernel/gpu/gpu_clock","/sys/kernel/gpu/gpu_freq","/sys/devices/platform/11800000.mali/clock");
         String table=read("/sys/kernel/gpu/gpu_freq_table"),k=read("/proc/sys/kernel/osrelease");
         String gov=read("/sys/devices/system/cpu/cpufreq/policy0/scaling_governor");
-        boolean f=!"No disponible".equals(p)||!"No disponible".equals(c),gpu=!"No disponible".equals(g)||!"No disponible".equals(table);
+        boolean f=!"No disponible".equals(p)&&!"No disponible".equals(c),gpu=!"No disponible".equals(g)||!"No disponible".equals(table);
         return new Snapshot(k,cpuFrequency(),g,temperature(),p,c,gpu?"Frecuencia: "+g+"\nTabla: "+table:"No se encontró una interfaz GPU legible",gov,f,gpu,cpuUsage(),countCores());
+    }
+    /** Report ABI connectivity only when both read-only endpoints are available. */
+    public static String connectionLabel(Snapshot s){
+        if(s==null)return "FPK: esperando lectura";
+        boolean profile=!"No disponible".equals(s.cpuProfile);
+        boolean caps=!"No disponible".equals(s.cpuCapabilities);
+        if(profile&&caps){
+            String api="desconocida";
+            for(String line:s.cpuCapabilities.split("\\n"))if(line.startsWith("api=")){api=line.substring(4).trim();break;}
+            return "FPK conectado · ABI "+api;
+        }
+        if(profile||caps)return "FPK parcialmente detectado · interfaz incompleta";
+        return "FPK no detectado · kernel sin ABI FPK legible";
     }
     public static String inventory(Snapshot s){
         return "Kernel: "+s.kernel+"\nCPU: "+s.cpuUsage+"%\nNúcleos: "+s.cpuCores+"\nFrecuencia CPU: "+s.cpuFrequency+
