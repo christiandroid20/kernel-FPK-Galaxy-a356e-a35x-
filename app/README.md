@@ -2,7 +2,8 @@
 
 Native Android Java manager for Samsung Galaxy A35 (SM-A356E).
 
-- Retains the 0.6.4 design system: Classic Plum, Girly and One UI.
+- Retains the 0.6.4 design system unchanged: Classic Plum, Girly and One UI, plus the existing light/dark appearance selector.
+- Adds a live current-mode card to the home screen. It shows the active profile only when both FPK sysfs endpoints can be read, and labels partial or missing ABI detection honestly.
 - Live CPU, thermal, battery and available GPU telemetry.
 - Reads the FPK ABI from /sys/kernel/fpk/profile and /sys/kernel/fpk/capabilities.
 - Resolves visible profile labels to the exact token advertised by either the current API 2 ABI or the legacy API 1 ABI.
