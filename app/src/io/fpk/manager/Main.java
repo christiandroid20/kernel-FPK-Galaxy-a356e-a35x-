@@ -98,21 +98,24 @@ public class Main extends Activity {
         lastProfileUiKey=snapshot==null?"":snapshot.cpuProfile+"|"+snapshot.cpuCapabilities;
         title("FPK PERFORMANCE","Perfiles de rendimiento","Elige un perfil y aplícalo al kernel con autorización root.");
         LinearLayout active=card();cap(active,"PERFIL ACTIVO EN EL KERNEL");profileValue=label(snapshot==null?"Leyendo…":Core.profileLabel(snapshot.cpuCapabilities,snapshot.cpuProfile),18,t.text(),true);active.addView(profileValue);add(body,active);
-        for(String p:Core.PROFILES){final String profile=p;boolean supported=snapshot!=null&&Core.supportsProfile(snapshot.cpuCapabilities,p);boolean writable=RootAccess.isKnownProfile(p);
+        boolean readBlocked=snapshot!=null&&snapshot.fpkPresent&&!snapshot.fpkReadable;
+        for(String p:Core.PROFILES){final String profile=p;boolean supported=!readBlocked&&snapshot!=null&&Core.supportsProfile(snapshot.cpuCapabilities,p);boolean writable=RootAccess.isKnownProfile(p);
             LinearLayout c=card();cap(c,p);c.addView(label(Core.profileDescription(p,snapshot==null?null:snapshot.cpuCapabilities),12,t.secondary(),false));
-            boolean isActive=snapshot!=null&&Core.isProfileActive(snapshot.cpuCapabilities,snapshot.cpuProfile,p);
-            String state=!supported?"No anunciado por este kernel":!writable?"No implementado":isActive?"ACTIVO":"Disponible";
-            TextView status=label(state,10,!supported||!writable?t.secondary():t.accent(),true);status.setPadding(0,d(8),0,0);c.addView(status);
+            boolean isActive=snapshot!=null&&snapshot.fpkReadable&&Core.isProfileActive(snapshot.cpuCapabilities,snapshot.cpuProfile,p);
+            String state=readBlocked?"Lectura bloqueada: no se puede validar":!supported?"No anunciado por este kernel":!writable?"No implementado":isActive?"ACTIVO":"Disponible";
+            TextView status=label(state,10,readBlocked?t.warning():!supported||!writable?t.secondary():t.accent(),true);status.setPadding(0,d(8),0,0);c.addView(status);
             Button apply=button(isActive?"Perfil activo":"Aplicar "+p,true);
             apply.setEnabled(supported&&writable&&!isActive);apply.setAlpha(apply.isEnabled()?1f:0.45f);
             apply.setOnClickListener(v->confirmApply(profile));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,d(44));lp.topMargin=d(10);c.addView(apply,lp);add(body,c);
         }
-        info("ACCESO PRIVILEGIADO","Aplicar requiere root (KernelSU, Magisk u otro proveedor compatible). En FPK Stock sin root, la detección y lectura funcionan, pero Android no permite escribir sysfs.");
+        info("ACCESO Y DIAGNÓSTICO",readBlocked
+            ?"Los nodos FPK existen, pero Android bloquea su lectura para esta aplicación. No se marcarán perfiles como compatibles ni activos hasta recuperar acceso de lectura. Aplicar cambios sigue requiriendo root."
+            :"Aplicar requiere root (KernelSU, Magisk u otro proveedor compatible). La lectura sin root depende de los permisos Unix y de la política SELinux de la ROM.");
     }
     private void kernelPage(){
         title("SYSTEM INFORMATION","Kernel lab","Identidad, ABI FPK y privilegios");LinearLayout c=card();cap(c,"DEVICE / KERNEL");
         deviceValue=label(Build.MANUFACTURER+" "+Build.MODEL,14,t.text(),true);c.addView(deviceValue);kernelValue=label("Linux "+(snapshot==null?"—":snapshot.kernel),12,t.secondary(),false);c.addView(kernelValue);add(body,c);
-        LinearLayout f=card();cap(f,"FPK SYSFS ABI");fpkValue=label(snapshot==null?"Comprobando…":("Perfil: "+snapshot.cpuProfile+"\n\n"+snapshot.cpuCapabilities),11,t.text(),false);f.addView(fpkValue);add(body,f);
+        LinearLayout f=card();cap(f,"FPK SYSFS ABI");fpkValue=label(snapshot==null?"Comprobando…":(Core.connectionLabel(snapshot)+"\n\nPerfil: "+snapshot.cpuProfile+"\n\nCapacidades:\n"+snapshot.cpuCapabilities+"\n\nprofile: "+snapshot.profileReadDetail+"\ncapabilities: "+snapshot.capabilitiesReadDetail),11,t.text(),false);f.addView(fpkValue);add(body,f);
         LinearLayout r=card();cap(r,"PRIVILEGIOS");rootValue=label("Root no comprobado. Se solicitará autorización al aplicar un perfil.",12,t.secondary(),false);r.addView(rootValue);
         Button check=button("Comprobar acceso root",false);check.setOnClickListener(v->checkRoot());r.addView(check);add(body,r);
         info("SEGURIDAD","La app solo escribe /sys/kernel/fpk/profile con nombres permitidos. No cambia voltajes, overclock, límites térmicos, arranque ni protecciones Samsung.");
@@ -146,13 +149,21 @@ public class Main extends Activity {
         if(cpuValue!=null)cpuValue.setText(usage);if(cpuMeta!=null)cpuMeta.setText(s.cpuCores+" núcleos · "+s.cpuFrequency+" · "+s.cpuGovernor);if(cpuBar!=null)cpuBar.setProgress(Math.max(0,s.cpuUsage));
         if(gpuValue!=null)gpuValue.setText(s.gpuPresent?"Interfaz detectada":"No disponible");if(gpuMeta!=null)gpuMeta.setText(s.gpuInfo);if(tempValue!=null)tempValue.setText(s.temperature);
         if(deviceValue!=null)deviceValue.setText(Build.MANUFACTURER+" "+Build.MODEL);if(kernelValue!=null)kernelValue.setText("Linux "+s.kernel);
-        if(fpkValue!=null)fpkValue.setText("FPK: "+(s.fpkPresent?"detectado":"no detectado")+"\nPerfil: "+s.cpuProfile+"\n\n"+s.cpuCapabilities);
-        if(profileValue!=null)profileValue.setText(Core.profileLabel(s.cpuCapabilities,s.cpuProfile));
-        boolean hasProfile=!"No disponible".equals(s.cpuProfile),hasCapabilities=!"No disponible".equals(s.cpuCapabilities);
-        boolean partialFpk=hasProfile||hasCapabilities;
-        if(activeModeValue!=null)activeModeValue.setText(s.fpkPresent?Core.profileLabel(s.cpuCapabilities,s.cpuProfile):partialFpk?"Interfaz incompleta":"Sin interfaz FPK");
-        if(activeModeMeta!=null)activeModeMeta.setText(Core.connectionLabel(s)+(s.fpkPresent?" · lectura en vivo del kernel":" · no se puede confirmar un perfil FPK"));
-        if(activeModeChip!=null){activeModeChip.setText(s.fpkPresent?"CONECTADO":partialFpk?"PARCIAL":"NO DETECTADO");activeModeChip.setTextColor(s.fpkPresent?t.accent():t.secondary());}
+        if(fpkValue!=null)fpkValue.setText(Core.connectionLabel(s)+"\nPerfil: "+s.cpuProfile+"\nCapacidades: "+s.cpuCapabilities+
+            "\n\nprofile: "+s.profileReadDetail+"\ncapabilities: "+s.capabilitiesReadDetail);
+        if(profileValue!=null)profileValue.setText(s.fpkReadable?Core.profileLabel(s.cpuCapabilities,s.cpuProfile):"No legible · "+Core.connectionLabel(s));
+        boolean anyNode=s.profileNodeState==Core.NodeState.READABLE||s.profileNodeState==Core.NodeState.BLOCKED||
+            s.capabilitiesNodeState==Core.NodeState.READABLE||s.capabilitiesNodeState==Core.NodeState.BLOCKED;
+        if(activeModeValue!=null)activeModeValue.setText(s.fpkReadable?Core.profileLabel(s.cpuCapabilities,s.cpuProfile):
+            s.fpkPresent?"Perfil no legible":anyNode?"Interfaz FPK incompleta":
+            (s.profileNodeState==Core.NodeState.MISSING&&s.capabilitiesNodeState==Core.NodeState.MISSING?"Sin interfaz FPK":"Estado no verificable"));
+        if(activeModeMeta!=null)activeModeMeta.setText(Core.connectionLabel(s));
+        if(activeModeChip!=null){
+            String state=s.fpkReadable?"CONECTADO":s.fpkPresent?"ACCESO BLOQUEADO":anyNode?"PARCIAL":
+                (s.profileNodeState==Core.NodeState.MISSING&&s.capabilitiesNodeState==Core.NodeState.MISSING?"SIN ABI":"NO VERIFICABLE");
+            activeModeChip.setText(state);
+            activeModeChip.setTextColor(s.fpkReadable?t.accent():s.fpkPresent?t.warning():t.secondary());
+        }
         if(logValue!=null)logValue.setText(Actions.prefs(this).getString("log","Todavía no hay registros."));
     }
     private void showFatal(Throwable e){TextView v=label("FPK Manager no pudo iniciar.\n\n"+e.getClass().getSimpleName()+": "+e.getMessage(),14,Color.WHITE,false);v.setPadding(d(24),d(30),d(24),d(30));v.setBackgroundColor(Color.rgb(20,18,27));setContentView(v);}
