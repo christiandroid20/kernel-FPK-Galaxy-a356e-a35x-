@@ -47,7 +47,7 @@ public class Main extends Activity {
         LinearLayout head=new LinearLayout(this);head.setGravity(Gravity.CENTER_VERTICAL);head.setPadding(d(19),d(16),d(19),d(12));
         TextView mark=label(t.mark(),23,t.background(),true);mark.setGravity(Gravity.CENTER);mark.setBackground(t.rounded(t.accent(),t.accent(),t.oneui()?14:t.girly()?23:15));head.addView(mark,new LinearLayout.LayoutParams(d(46),d(46)));
         LinearLayout brand=col();brand.setPadding(d(12),0,0,0);brand.addView(label("F P K  /  A 3 5",10,t.accent(),true));brand.addView(label("Kernel Manager",20,t.text(),true));head.addView(brand,new LinearLayout.LayoutParams(0,-2,1));
-        TextView ver=label("0.6.5 DEV",10,t.secondary(),true);ver.setPadding(d(10),d(7),d(10),d(7));ver.setBackground(t.rounded(t.surfaceAlt(),t.stroke(),20));head.addView(ver);root.addView(head);
+        TextView ver=label("0.6.6 DEV",10,t.secondary(),true);ver.setPadding(d(10),d(7),d(10),d(7));ver.setBackground(t.rounded(t.surfaceAlt(),t.stroke(),20));head.addView(ver);root.addView(head);
         HorizontalScrollView tabs=new HorizontalScrollView(this);tabs.setHorizontalScrollBarEnabled(false);nav=new LinearLayout(this);nav.setPadding(d(12),d(5),d(12),d(12));
         String[] pages={"OVERVIEW","CPU","GPU","PROFILES","KERNEL","LOG"};
         for(String page:pages){final String key=page;String caption=page.equals("OVERVIEW")?"Inicio":page.equals("PROFILES")?"Perfiles":page.equals("KERNEL")?"Kernel":page.equals("LOG")?"Registro":page;
