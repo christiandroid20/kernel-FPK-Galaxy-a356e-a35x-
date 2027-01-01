@@ -25,7 +25,7 @@ def main() -> int:
     parser.add_argument("dist", type=pathlib.Path)
     parser.add_argument("output", type=pathlib.Path)
     parser.add_argument("--android", choices=("15", "16", "17"), required=True)
-    parser.add_argument("--variant", choices=("fpk-stock",), required=True)
+    parser.add_argument("--variant", choices=("fpk-stock", "fpk-mglru", "fpk-performance"), required=True)
     parser.add_argument("--commit", required=True)
     parser.add_argument("--run-id", required=True)
     parser.add_argument("--run-attempt", required=True)
@@ -60,23 +60,36 @@ def main() -> int:
         if "=" in line:
             key, value = line.split("=", 1)
             source[key] = value
-    expected_fpk = "1"
     config = (dist / ".config").read_text(encoding="utf-8", errors="replace")
-    fpk_config_matches = "CONFIG_FPK_CPU=y" in config
-    ksu_config_disabled = "CONFIG_KSU=y" not in config
+    config_lines = set(config.splitlines())
+    expected_profiles = {
+        "fpk-stock": ("0", "0"),
+        "fpk-mglru": ("1", "0"),
+        "fpk-performance": ("1", "1"),
+    }
+    expected_mglru, expected_lz4 = expected_profiles[args.variant]
+    fpk_config_matches = "CONFIG_FPK_CPU=y" in config_lines
+    ksu_config_disabled = "CONFIG_KSU=y" not in config_lines
     native_stack = {}
     for line in (dist / "native-stack.txt").read_text(encoding="utf-8").splitlines():
         if "=" in line:
             key, value = line.split("=", 1)
             native_stack[key] = value
+    mglru_enabled = "CONFIG_LRU_GEN_ENABLED=y" in config_lines
+    lz4_enabled = "CONFIG_ZRAM_DEF_COMP_LZ4=y" in config_lines
+    zram_default = source.get("fpk_zram_default", "")
     checks = {
         "android_source_matches": source.get("android") == args.android,
-        "variant_matches": source.get("fpk") == expected_fpk,
-        "fpk_config_matches": fpk_config_matches,
+        "fpk_enabled": source.get("fpk") == "1" and fpk_config_matches,
+        "variant_mglru_requested_matches": source.get("fpk_mglru_requested") == expected_mglru,
+        "variant_mglru_config_matches": mglru_enabled == (expected_mglru == "1"),
+        "variant_zram_lz4_requested_matches": source.get("fpk_zram_lz4_requested") == expected_lz4,
+        "variant_zram_lz4_config_matches": lz4_enabled == (expected_lz4 == "1"),
+        "variant_zram_default_matches": (zram_default == "lz4") == (expected_lz4 == "1"),
         "kernel_su_disabled": source.get("ksu") == "0" and ksu_config_disabled,
-        "filesystem_ext4_builtin": "CONFIG_EXT4_FS=y" in config,
-        "filesystem_f2fs_builtin": "CONFIG_F2FS_FS=y" in config,
-        "filesystem_erofs_builtin": "CONFIG_EROFS_FS=y" in config,
+        "filesystem_ext4_builtin": "CONFIG_EXT4_FS=y" in config_lines,
+        "filesystem_f2fs_builtin": "CONFIG_F2FS_FS=y" in config_lines,
+        "filesystem_erofs_builtin": "CONFIG_EROFS_FS=y" in config_lines,
         "mali_valhall_ddk_present": bool(native_stack.get("mali_ddk")),
         "mali_kbase_present": native_stack.get("mali_kbase") in ("y", "m"),
         "samsung_native_stack_recorded": all(key in native_stack for key in (
