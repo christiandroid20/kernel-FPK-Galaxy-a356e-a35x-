@@ -35,8 +35,14 @@ public final class CoreTest {
         check(!Core.supportsProfile(api1,"Undervolt Mode"),"legacy ABI does not expose undervolt");
         Core.Snapshot connected=new Core.Snapshot("5.15","—","—","—","performance",api1,"—","—",true,false,0,8);
         check(Core.connectionLabel(connected).contains("FPK conectado · ABI 1"),"report connected legacy ABI");
-        Core.Snapshot partial=new Core.Snapshot("5.15","—","—","—","No disponible",api1,"—","—",false,false,0,8);
+        Core.Snapshot partial=new Core.Snapshot("5.15","—","—","—","No disponible",api1,"—","—",
+            Core.NodeState.MISSING,Core.NodeState.READABLE,false,false,false,0,8,"No such file","Lectura correcta");
         check(Core.connectionLabel(partial).contains("parcialmente detectado"),"do not report partial ABI as connected");
+        Core.Snapshot blocked=new Core.Snapshot("5.15","—","—","—","No disponible","No disponible","—","—",
+            Core.NodeState.BLOCKED,Core.NodeState.BLOCKED,true,false,false,0,8,"Permission denied","Permission denied");
+        check(Core.connectionLabel(blocked).contains("lectura bloqueada"),"report existing nodes blocked by SELinux or permissions");
+        check(blocked.fpkPresent&&!blocked.fpkReadable,"blocked nodes are present but not readable");
+        check(Core.readNode("/path/that/does/not/exist").state==Core.NodeState.MISSING,"classify missing FPK node");
 
         check(Core.profileDescription("Gaming Mode",api1).contains("50%"),"accurate legacy gaming description");
 
