@@ -15,6 +15,27 @@ UPSTREAM_REF = "gki-android13-5.15"
 UPSTREAM_VERSION = "2.4.0"
 UPSTREAM_COMMIT = "35502a890473569883e58e5a0c986c7dbffaddfa"
 
+# A patch must never remove or rewrite Samsung security enforcement paths.
+# Any overlap requires a manually reviewed adaptation around OEM protections.
+PROTECTED_REMOVALS = re.compile(
+ r"CONFIG_SECURITY_DEFEX|CONFIG_KDP(?:_NS)?\b|task_defex_enforce|"
+ r"security_sb_mount|security_inode_(?:getattr|permission)|"
+ r"CONFIG_RKP|CONFIG_PROCA|CONFIG_CFI|selinux_enforcing|selinux_enabled"
+)
+
+def audit_security_preservation(patch_text: str, patch_name: str) -> None:
+ removed = [
+  line[1:].strip() for line in patch_text.splitlines()
+  if line.startswith("-") and not line.startswith("---")
+ ]
+ violations = [line for line in removed if PROTECTED_REMOVALS.search(line)]
+ if violations:
+  sample = "; ".join(violations[:4])
+  raise ValueError(
+   f"{patch_name} removes or rewrites Samsung security enforcement "
+   f"content ({sample}); adapt SUSFS around OEM protections"
+  )
+
 def sha(path: Path) -> str:
  h=hashlib.sha256()
  with path.open("rb") as f:
@@ -62,6 +83,7 @@ def main():
     touched=set()
     for patch_path,name,digest in verified:
      text=patch_path.read_text(encoding="utf-8",errors="replace")
+     audit_security_preservation(text, name)
      for line in text.splitlines():
       candidate=None
       if line.startswith("diff --git "):
