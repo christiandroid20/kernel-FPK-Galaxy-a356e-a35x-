@@ -482,7 +482,7 @@ printf 'android=%s\nsource_sha256=%s\nfpk=%s\nfpk_mglru_requested=%s\nfpk_mglru_
   "$AND" "$SRC_SHA" "$FPK" "$FPK_MGLRU" "$(config_state LRU_GEN_ENABLED)" "$FPK_ZRAM_LZ4" "$(sed -n 's/^CONFIG_ZRAM_DEF_COMP="\(.*\)"/\1/p' .config | head -n1)" "$KSU" "$([[ "$KSU" == "1" ]] && echo "$KSU_COMMIT" || echo "-")" \
   "Ana Christy Vela" "ChristyGaming18" "$KBUILD_BUILD_TIMESTAMP" "$ACTUAL_KERNEL_RELEASE" > "$D/source.txt"
 grep -qx 'CONFIG_CHRISTY_NAMESPACE_ISO=y' .config || { echo "ERROR: Christy ISO no está activo en .config final." >&2; exit 1; }
-printf 'christy_iso=y\\n' >> "$D/source.txt"
+printf 'christy_iso=y\n' >> "$D/source.txt"
 
 (cd "$D" && find . -type f ! -name SHA256SUMS -exec sha256sum {} + | sort -k2 > SHA256SUMS)
 echo "Build completada. Artefactos de compilación en: $D"
