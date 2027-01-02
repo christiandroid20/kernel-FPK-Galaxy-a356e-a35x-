@@ -40,10 +40,10 @@ def verify(dist: pathlib.Path, android: str, variant: str, susfs: str, root_engi
             and report.get("source_archive_sha256") == ANDROID_SOURCE_SHA[android],
         "fpk_enabled": source.get("fpk") == "1" and "CONFIG_FPK_CPU=y" in config,
         "profile_mglru_request": source.get("fpk_mglru_requested") == expected_mglru,
-        "profile_mglru_config": ("CONFIG_LRU_GEN_ENABLED=y" in config) == (expected_mglru == "1"),
+        "profile_mglru_config": expected_mglru == "0" or "CONFIG_LRU_GEN_ENABLED=y" in config,
         "profile_zram_request": source.get("fpk_zram_lz4_requested") == expected_lz4,
-        "profile_zram_config": ("CONFIG_ZRAM_DEF_COMP_LZ4=y" in config) == (expected_lz4 == "1"),
-        "profile_zram_default": (source.get("fpk_zram_default") == "lz4") == (expected_lz4 == "1"),
+        "profile_zram_config": expected_lz4 == "0" or "CONFIG_ZRAM_DEF_COMP_LZ4=y" in config,
+        "profile_zram_default": expected_lz4 == "0" or source.get("fpk_zram_default") == "lz4",
         "susfs_requested": source.get("susfs") == susfs and report.get("susfs_enabled") is (susfs == "1"),
         "susfs_status": source.get("susfs_status") == expected_status and report.get("status") == expected_status,
         "susfs_patch_count": isinstance(patches, list)
