@@ -65,6 +65,11 @@ mkdir -p "$W/src" "$D/modules" "$D/dtbo"
 unzip -q "$ZIP" Kernel.tar.gz -d "$W"
 tar -xzf "$W/Kernel.tar.gz" -C "$W/src"
 
+# Inventory the exact Samsung 5.15 filesystem/VFS API before any SUSFS port.
+# This is read-only and deliberately does not apply generic GKI patches.
+python3 "$HERE/tools/audit_susfs_compat.py" "$W/src" --android "$AND" \\
+  --output "$D/susfs-source-audit.json"
+
 # Integrate the repository-owned, restricted Christy ISO interface into the
 # extracted Samsung source. The stock source archive remains untouched.
 python3 "$HERE/tools/integrate_christy_iso.py" "$W/src"
