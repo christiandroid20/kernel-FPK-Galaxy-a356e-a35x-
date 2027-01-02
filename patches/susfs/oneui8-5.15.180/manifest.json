@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "patchset": "oneui8-5.15.180",
+  "android": "16",
+  "one_ui": "8",
+  "kernel_version": "5.15.180",
+  "source_archive_sha256": "797b9a935634cd07ead5f22416ba3190d62d70450f42b5b234f2c3c3d6fb9751",
+  "upstream": {
+    "repository": "https://gitlab.com/simonpunk/susfs4ksu",
+    "ref": "gki-android13-5.15",
+    "commit": null
+  },
+  "status": "port_pending",
+  "patches": [],
+  "critical_files": [
+    "fs/open.c",
+    "fs/namei.c",
+    "fs/namespace.c",
+    "fs/proc/task_mmu.c",
+    "fs/proc/base.c",
+    "fs/proc/cmdline.c"
+  ],
+  "required_protections": [
+    "CONFIG_SECURITY_DEFEX",
+    "CONFIG_KDP",
+    "CONFIG_KDP_NS",
+    "RKP",
+    "PROCA",
+    "CFI",
+    "SELinux Enforcing"
+  ],
+  "christy_iso_hook": {
+    "requested": "christy_iso_is_authorized_uid()",
+    "status": "pending_semantic_review"
+  },
+  "note": "No patch is claimed or applied. Change status to ready only after source-specific manual port, review, SHA-256 pinning, and clean git apply --check."
+}
