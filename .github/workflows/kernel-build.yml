@@ -254,6 +254,8 @@ jobs:
             "$RUNNER_TEMP/fpk-verification/FPK-A35-VERIFY-Android-${{ matrix.android }}-${{ matrix.variant }}-SUSFS-${{ matrix.susfs }}-ROOT-${{ matrix.root_engine }}-run-${{ github.run_id }}.zip" \
             --android "${{ matrix.android }}" \
             --variant "${{ matrix.variant }}" \
+            --susfs "${{ matrix.susfs }}" \
+            --root-engine "${{ matrix.root_engine }}" \
             --commit "$GITHUB_SHA" \
             --run-id "$GITHUB_RUN_ID" \
             --run-attempt "$GITHUB_RUN_ATTEMPT"
