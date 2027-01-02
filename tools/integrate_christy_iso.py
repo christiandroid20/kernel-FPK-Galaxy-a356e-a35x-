@@ -50,7 +50,7 @@ text = prctl.read_text(encoding="utf-8")
 define = "#define PR_CHRISTY_ISO 0x43524953"
 if define not in text:
     block = "/* Christy Kernel Manager restricted interface. */\n" + define + "\n"
-    endings = list(re.finditer(r"(?m)^#endif\\b", text))
+    endings = list(re.finditer(r"(?m)^#endif\b", text))
     if endings:
         pos = endings[-1].start()
         text = text[:pos] + block + text[pos:]
