@@ -27,7 +27,7 @@ def audit_security_preservation(patch_text: str, patch_name: str) -> None:
  # SUSFS must never alter generated configs, Samsung defconfigs, or the
  # dedicated security subsystem. Configuration changes belong to an explicit,
  # separately reviewed FPK change, not an imported SUSFS patch.
- forbidden_paths = re.compile(r"(?:^|/)(?:\\.config|[^/]*_defconfig|defconfig)$|^arch/[^/]+/configs/|^security/")
+ forbidden_paths = re.compile(r"(?:^|/)(?:\.config|[^/]*_defconfig|defconfig)$|^arch/[^/]+/configs/|^security/")
  declared_paths = set()
  for line in patch_text.splitlines():
   if line.startswith("diff --git "):
@@ -35,9 +35,9 @@ def audit_security_preservation(patch_text: str, patch_name: str) -> None:
    if match:
     declared_paths.update((match.group(1), match.group(2)))
   elif line.startswith("--- a/"):
-   declared_paths.add(line[6:].split("\\t", 1)[0])
+   declared_paths.add(line[6:].split("\t", 1)[0])
   elif line.startswith("+++ b/"):
-   declared_paths.add(line[6:].split("\\t", 1)[0])
+   declared_paths.add(line[6:].split("\t", 1)[0])
  protected = sorted(path for path in declared_paths if forbidden_paths.search(path))
  if protected:
   raise ValueError(
