@@ -50,7 +50,7 @@ def kernel_version(root: Path) -> str:
     makefile = (root / "Makefile").read_text(encoding="utf-8", errors="replace")
     values = {}
     for key in ("VERSION", "PATCHLEVEL", "SUBLEVEL"):
-        match = re.search(rf"(?m)^{key}\\s*=\\s*(\\d+)", makefile)
+        match = re.search(rf"(?m)^{key}\s*=\s*(\d+)", makefile)
         if not match:
             raise ValueError(f"cannot determine {key} from kernel Makefile")
         values[key] = match.group(1)
