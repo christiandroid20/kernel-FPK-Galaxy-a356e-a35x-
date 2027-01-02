@@ -64,23 +64,22 @@ No se aceptan valores OPP, voltajes, rutas sysfs o límites térmicos deducidos 
 
 No se añaden servicios residentes ni daemons FPK en v1. La meta es mantener la pila OEM y evitar gasto de RAM en procesos de fondo.
 
-## Compilación manual
+## Compilación mediante GitHub Actions
 
 En GitHub Actions → **FPK A35 kernel builder** → Run workflow:
 
-- Android source: **15, 16 o 17** (elige una versión por ejecución; 15 es la predeterminada).
-- Variant: **fpk-stock**.
-- El workflow es manual (`workflow_dispatch`); no compila en pushes ni pull requests.
-- La build usa `FPK=1` y `KSU=0`.
+- Selecciona mediante casillas una o varias versiones Android: 15, 16 y/o 17.
+- Selecciona mediante casillas uno o varios perfiles: `fpk-stock`, `fpk-mglru` y/o `fpk-performance`.
+- Elige SUSFS (0/1) y el motor (Clean, KernelSU-Next, APatch o Magisk).
+- El workflow genera una matriz Android × perfil; las nueve combinaciones se pueden solicitar en una sola ejecución.
 
-El script acepta únicamente los tres ZIP Samsung registrados por SHA-256. La ejecución valida que la versión elegida coincida con la fuente descargada. Android 15 ya cuenta con una ejecución de Actions exitosa; Android 16 y 17 quedan habilitados para compilación y deben superar su propia ejecución antes de considerarse validados. El script comprueba que EXT4/F2FS/EROFS queden integrados (=y), que el DDK Mali Valhall y kbase Samsung sigan presentes, que la identidad ChristyKernel sea correcta y que las protecciones Samsung permanezcan activas.
+**Restricciones actuales:** SUSFS=1 se rechaza porque los tres ports específicos Samsung siguen `port_pending`. Los motores KernelSU-Next, APatch y Magisk también se rechazan hasta que cada integración supere su revisión independiente de seguridad. Solo Clean + SUSFS=0 es actualmente una combinación autorizada para compilar desde este workflow.
 
-El workflow genera dos artefactos separados:
+Antes de compilar, el builder verifica la fuente Samsung por SHA-256. Después de compilar, compara la selección solicitada con `.config`, `source.txt` y el reporte real SUSFS. El empaquetador AnyKernel3 y el bundle de verificación vuelven a revisar la metadata. Una opción seleccionada no se considera implementada solo por aparecer en el formulario.
 
-- **ChristyKernel-FPK-Android-XX-SM-A356E-...zip**: instalador de recovery AnyKernel3 para SM-A356E/a35x. Comprueba la configuración FPK sin root, verifica hashes, incorpora `Image` y el DTB s5e8835, comprueba el dispositivo y reemplaza kernel/DTB en la partición `boot` preservando el ramdisk y encabezado de la imagen instalada. No modifica vbmeta, vendor_boot, dtbo, módem ni firmware.
-- **FPK-A35-VERIFY-...zip**: bundle diagnóstico **NO FLASHABLE**, solo para auditoría y comparación de artefactos.
+Cada combinación publica un checkpoint crudo, un instalador AnyKernel3, su SHA-256 y un bundle diagnóstico no flasheable. El instalador AnyKernel3 está destinado a SM-A356E/a35x y reemplaza kernel + DTB en boot preservando el ramdisk y encabezado existentes; no modifica vbmeta, vendor_boot, dtbo, módem ni firmware.
 
-El AnyKernel3 se genera desde un commit upstream fijado y su ZIP se prueba estructuralmente (`unzip -t`, presencia de `anykernel.sh`, `Image`, `dtb` y herramientas AK3). La generación del ZIP no equivale a una nueva prueba de instalación en el teléfono. Conserva un boot stock de recuperación antes de probarlo. El workflow todavía no genera un `boot.img` descargable: para eso hace falta una imagen base extraída del firmware exacto que tengas instalado; no se debe reutilizar una base de otra versión Android/bootloader.
+**Estado de validación:** la estructura del builder y sus pruebas estáticas deben pasar en GitHub Actions. No se debe considerar una variante compilada ni estable hasta que la ejecución correspondiente termine correctamente y se pruebe el arranque y las regresiones en el dispositivo físico. No instalar una build experimental sin conservar un boot stock para rollback.
 
 ## Alcance de v2
 
