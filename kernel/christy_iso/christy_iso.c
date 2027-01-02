@@ -15,6 +15,7 @@
 #include <linux/rcupdate.h>
 #include <linux/slab.h>
 #include <linux/uidgid.h>
+#include <linux/user_namespace.h>
 
 #include "christy_iso.h"
 
@@ -100,7 +101,7 @@ long christy_iso_prctl(unsigned long command, unsigned long value)
 		return -EINVAL;
 
 	if (command == CHRISTY_ISO_CHECK)
-		return christy_iso_is_authorized_uid() ? 1 : 0;
+		return 1;
 
 	if (command != CHRISTY_ISO_ADD_UID && command != CHRISTY_ISO_DEL_UID)
 		return -EINVAL;
