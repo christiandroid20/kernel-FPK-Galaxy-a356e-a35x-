@@ -56,7 +56,10 @@ sysc = root / "kernel" / "sys.c"
 text = sysc.read_text(encoding="utf-8")
 include = '#include <linux/christy_iso.h>'
 if include not in text:
-    text = include + "\n" + text
+    lines = text.splitlines(keepends=True)
+    insert_at = 1 if lines and lines[0].startswith("/* SPDX-License-Identifier:") else 0
+    lines.insert(insert_at, include + "\n")
+    text = "".join(lines)
 marker = "case PR_CHRISTY_ISO:"
 if marker not in text:
     start = text.find("SYSCALL_DEFINE5(prctl")
