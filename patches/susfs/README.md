@@ -26,3 +26,13 @@ The selected baseline is SUSFS v2.4.0, `simonpunk/susfs4ksu:gki-android13-5.15`,
 ## Samsung reference warning
 
 WildKernels' Samsung integration is useful as a compatibility reference, and it confirms an SM-A356E One UI 8/8.5 build path. However, its current integration workflow deletes DEFEX blocks from `fs/open.c`, edits KDP_NS handling in `fs/namespace.c`, and disables Samsung KDP/RKP/DEFEX config symbols when SUSFS is enabled. Those steps violate FPK's security-preservation requirements and must **not** be copied. FPK must adapt SUSFS around the OEM security code, or reject the hunk if coexistence cannot be demonstrated.
+
+## Device-specific reference selection
+
+- Android 16 / One UI 8 uses WildKernels' `SM-A356E-Oneui8` Samsung source branch as the device reference. Its Makefile identifies kernel `5.15.180`; `SM-A356E-Oneui8.5` is also listed in their build matrix.
+- The current `WildKernels/kernel_patches/samsung` directory does not contain an `SM-A356E-Oneui8` or `SM-A356E-Oneui8.5` override directory. The A35 build therefore relies on the generic SUSFS patch path plus the common Samsung preparation in `.github/actions/susfs-patches/action.yml`.
+- Android 15 / One UI 7 and Android 17 / One UI 9 are FPK-native ports. Reuse the upstream SUSFS v2.4.0 implementation and the Samsung integration method only as a guide; adapt each patch against its own verified source archive and retain OEM security code.
+- The WildKernels preparation step deletes `CONFIG_SECURITY_DEFEX` blocks in `fs/open.c` (and selected branches in `fs/namei.c`), edits `CONFIG_KDP_NS` logic in `fs/namespace.c`, and its build workflow disables Samsung KDP/RKP/DEFEX config symbols when SUSFS is enabled. FPK explicitly rejects these transformations.
+- The A35 One UI 8 reference source has live DEFEX logic in `fs/open.c` and KDP_NS-dependent mount handling in `fs/namespace.c`. These are compatibility constraints, not disposable conflicts.
+
+No A15/A17 patch has been authored from these references alone. A patchset remains `port_pending` until the corresponding FPK Samsung source tree is used to produce and verify the exact diff.
