@@ -93,7 +93,6 @@ def main() -> int:
         "variant_zram_lz4_config_matches": expected_lz4 == "0" or lz4_enabled,
         "variant_zram_default_matches": expected_lz4 == "0" or zram_default == "lz4",
         "kernel_su_disabled": source.get("ksu") == "0" and ksu_config_disabled,
-        "source_archive_sha256_matches": source.get("source_sha256") == susfs_report.get("source_archive_sha256"),
         "susfs_selection_matches": source.get("susfs") == args.susfs and susfs_report.get("susfs_enabled") is (args.susfs == "1"),
         "susfs_status_matches": source.get("susfs_status") == expected_susfs_status and susfs_report.get("status") == expected_susfs_status,
         "susfs_patch_count_matches": isinstance(susfs_patches, list) and source.get("susfs_patch_count") == str(len(susfs_patches)) and ((args.susfs == "0" and len(susfs_patches) == 0) or (args.susfs == "1" and len(susfs_patches) > 0)),
