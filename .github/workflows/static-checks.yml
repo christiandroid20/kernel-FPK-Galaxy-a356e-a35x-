@@ -1,6 +1,9 @@
 name: FPK manual validation
 
 on:
+  push:
+    branches:
+      - work/christykernel-performance-foundation
   workflow_dispatch:
 
 permissions:
@@ -18,12 +21,22 @@ jobs:
           bash -n app/build.sh
           bash -n tools/package.sh
           bash -n tools/fpk_baseline.sh
+          bash -n tools/create_anykernel3.sh
       - name: Check Python and workflow YAML syntax
         run: |
           set -euo pipefail
-          python3 -m py_compile check_modules.py tools/verify_mkcompile.py
+          python3 -m py_compile check_modules.py tools/create_build_matrix.py tools/verify_build_selection.py tools/create_verification_bundle.py tools/verify_mkcompile.py tools/audit_samsung_gpu.py tools/audit_samsung_cpu.py tools/audit_samsung_io.py tools/integrate_christy_iso.py tools/test_integrate_christy_iso.py tools/audit_susfs_compat.py tools/test_audit_susfs_compat.py tools/apply_susfs_patchset.py tools/test_apply_susfs_patchset.py
+          ruby -e 'require "yaml"; YAML.load_file(".github/workflows/kernel-build.yml"); YAML.load_file(".github/workflows/manager-apk.yml"); YAML.load_file(".github/workflows/static-checks.yml"); YAML.load_file(".github/workflows/core-tests.yml"); YAML.load_file(".github/workflows/source-audit.yml")'
+      - name: Run kernel builder self-tests
+        run: |
+          set -euo pipefail
+          python3 tools/create_build_matrix.py --self-test
+          python3 tools/verify_build_selection.py --self-test
           python3 tools/verify_mkcompile.py --self-test
-          ruby -e 'require "yaml"; YAML.load_file(".github/workflows/kernel-build.yml"); YAML.load_file(".github/workflows/manager-apk.yml"); YAML.load_file(".github/workflows/static-checks.yml")'
+          python3 tools/audit_susfs_compat.py --self-test
+          python3 tools/test_audit_susfs_compat.py
+          python3 tools/test_apply_susfs_patchset.py
+          python3 tools/test_integrate_christy_iso.py
       - name: Compile and run rootless Java core tests
         run: |
           set -euo pipefail
