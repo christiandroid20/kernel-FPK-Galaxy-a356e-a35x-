@@ -66,6 +66,24 @@ def main():
   assert "security enforcement" in security.stderr
   assert (src/"sample.txt").read_text()=="before\n"
   assert json.loads(report.read_text())["status"]=="blocked"
- print("SUSFS patchset runner self-test: PASS (fail-closed, atomic conflicts, OEM security preservation)")
+
+  # SUSFS patches may not edit generated or Samsung defconfig files, even if
+  # the patch does not contain an obvious security symbol deletion.
+  config_patch=(
+   "--- a/arch/arm64/configs/a35_defconfig\n"
+   "+++ b/arch/arm64/configs/a35_defconfig\n"
+   "@@ -1 +1 @@\n-CONFIG_SECURITY_DEFEX=y\n+# CONFIG_SECURITY_DEFEX is not set\n"
+  )
+  config_path=folder/"0004-defconfig-disable.patch"
+  config_path.write_text(config_patch)
+  ready["patches"]=[{"file":config_path.name,
+   "sha256":hashlib.sha256(config_patch.encode()).hexdigest()}]
+  manifest.write_text(json.dumps(ready))
+  config_result=invoke(src,patches,report,"1")
+  assert config_result.returncode!=0
+  assert "protected configuration/security path" in config_result.stderr
+  assert (src/"sample.txt").read_text()=="before\\n"
+  assert json.loads(report.read_text())["status"]=="blocked"
+ print("SUSFS patchset runner self-test: PASS (fail-closed, atomic conflicts, OEM security/config preservation)")
 
 if __name__=="__main__": main()
