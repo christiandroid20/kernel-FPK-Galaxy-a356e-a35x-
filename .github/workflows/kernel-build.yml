@@ -89,7 +89,7 @@ jobs:
           bash -n tools/fpk_baseline.sh
           bash -n tools/package.sh
           bash -n tools/create_anykernel3.sh
-          python3 -m py_compile tools/create_verification_bundle.py tools/verify_mkcompile.py tools/audit_samsung_gpu.py tools/audit_samsung_cpu.py tools/integrate_christy_iso.py
+          python3 -m py_compile tools/create_verification_bundle.py tools/verify_mkcompile.py tools/audit_samsung_gpu.py tools/audit_samsung_cpu.py tools/integrate_christy_iso.py tools/test_integrate_christy_iso.py
           python3 tools/verify_mkcompile.py --self-test
           python3 tools/test_integrate_christy_iso.py
 
