@@ -1,27 +1,30 @@
 name: FPK A35 kernel builder
 
 on:
-  # El kernel solo se compila cuando la persona lo inicia manualmente.
   workflow_dispatch:
     inputs:
-      android_version:
-        description: Samsung source version for the SM-A356E kernel build
+      android_versions:
+        description: "Android targets, comma-separated: 15,16,17 (example: 15,16,17)"
         required: true
-        type: choice
-        options: ['15', '16', '17', 'all']
-        default: '15'
-      variant:
-        description: Samsung baseline, MGLRU-only test, or MGLRU + ZRAM LZ4 profile
+        type: string
+        default: "15"
+      profiles:
+        description: "Kernel profiles, comma-separated: fpk-stock,fpk-mglru,fpk-performance"
         required: true
-        type: choice
-        options: [fpk-stock, fpk-mglru, fpk-performance]
-        default: fpk-stock
+        type: string
+        default: "fpk-stock"
       susfs:
-        description: Apply the reviewed SUSFS port for the selected Samsung source (currently fail-closed until each port is ready)
+        description: "Integrate the reviewed, Android-specific SUSFS port"
         required: true
         type: choice
-        options: ['0', '1']
-        default: '0'
+        options: ["0", "1"]
+        default: "0"
+      root_engine:
+        description: "Root engine (only Clean is buildable until each engine passes Samsung security review)"
+        required: true
+        type: choice
+        options: [clean, kernelsu-next, apatch, magisk]
+        default: clean
 
 permissions:
   contents: read
@@ -36,43 +39,97 @@ jobs:
     outputs:
       matrix: ${{ steps.check.outputs.matrix }}
     steps:
+      - name: Checkout selected branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+
       - id: check
-        name: Validate selections
+        name: Validate selections and build matrix
         shell: bash
         env:
-          ANDROID_VERSION: ${{ inputs.android_version || '15' }}
-          VARIANT: ${{ inputs.variant || 'fpk-stock' }}
+          ANDROID_VERSIONS: ${{ inputs.android_versions || '15' }}
+          PROFILES: ${{ inputs.profiles || 'fpk-stock' }}
           SUSFS: ${{ inputs.susfs || '0' }}
+          ROOT_ENGINE: ${{ inputs.root_engine || 'clean' }}
         run: |
           set -euo pipefail
-          case "$ANDROID_VERSION" in
-            15|16|17) VERSIONS="[$ANDROID_VERSION]" ;;
-            all) VERSIONS="[15,16,17]" ;;
-            *) echo "::error::Versión Android no soportada: $ANDROID_VERSION (usa 15, 16, 17 o all)"; exit 2 ;;
-          esac
-          case "$VARIANT" in
-            fpk-stock|fpk-mglru|fpk-performance) ;;
-            *) echo "::error::Variante no soportada"; exit 2 ;;
-          esac
-          case "$SUSFS" in 0|1) ;; *) echo "::error::SUSFS debe ser 0 o 1"; exit 2 ;; esac
-          python3 - "$VERSIONS" >> "$GITHUB_OUTPUT" <<'PY'
-          import json, os, sys
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import itertools
+          import json
+          import os
+          import pathlib
+          import sys
+
           hashes = {
-              15: "15ea323edf870cee8f704767b41aefba7f0b30276b84ab49197c3003e0693f31",
-              16: "797b9a935634cd07ead5f22416ba3190d62d70450f42b5b234f2c3c3d6fb9751",
-              17: "cdc9f68317fa8a1814895449d8e305a74d822479a1383810dd3de48099cc188c",
+              "15": "15ea323edf870cee8f704767b41aefba7f0b30276b84ab49197c3003e0693f31",
+              "16": "797b9a935634cd07ead5f22416ba3190d62d70450f42b5b234f2c3c3d6fb9751",
+              "17": "cdc9f68317fa8a1814895449d8e305a74d822479a1383810dd3de48099cc188c",
           }
-          versions = json.loads(sys.argv[1])
-          include = [{
-              "android": version,
-              "asset": f"SM-A356E_{version}_Opensource.zip",
-              "sha256": hashes[version],
-              "source_url": (
-                  f"https://github.com/{os.environ['GITHUB_REPOSITORY']}"
-                  f"/releases/download/samsung-sources/SM-A356E_{version}_Opensource.zip"
-              ),
-          } for version in versions]
+          profiles = {"fpk-stock", "fpk-mglru", "fpk-performance"}
+
+          def parse_csv(name, allowed):
+              raw = os.environ[name]
+              values = [part.strip() for part in raw.split(",") if part.strip()]
+              if not values:
+                  raise SystemExit(f"::error::{name} no puede estar vacío")
+              invalid = sorted(set(values) - allowed)
+              if invalid:
+                  raise SystemExit(f"::error::{name}: valores no soportados: {', '.join(invalid)}")
+              # Deduplicate while preserving the user's order.
+              return list(dict.fromkeys(values))
+
+          versions = parse_csv("ANDROID_VERSIONS", set(hashes))
+          selected_profiles = parse_csv("PROFILES", profiles)
+          susfs = os.environ["SUSFS"]
+          engine = os.environ["ROOT_ENGINE"]
+
+          if susfs not in {"0", "1"}:
+              raise SystemExit("::error::SUSFS debe ser 0 o 1")
+
+          # Do not expose unreviewed root integrations as working build targets.
+          if engine != "clean":
+              raise SystemExit(
+                  f"::error::El motor {engine} aún no tiene una integración FPK "
+                  "validada para RKP/KDP/DEFEX/PROCA/CFI/SELinux. Selecciona clean."
+              )
+
+          # SUSFS is selectable, but all three device ports remain fail-closed
+          # until their source-specific patchsets are complete and reviewed.
+          if susfs == "1":
+              for version in versions:
+                  manifest_dir = {
+                      "15": "oneui7-5.15.153",
+                      "16": "oneui8-5.15.180",
+                      "17": "oneui9-5.15.197",
+                  }[version]
+                  manifest_path = pathlib.Path("patches/susfs") / manifest_dir / "manifest.json"
+                  if not manifest_path.is_file():
+                      raise SystemExit(f"::error::Falta el manifest SUSFS para Android {version}")
+                  manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+                  if manifest.get("status") != "ready" or not manifest.get("patches"):
+                      raise SystemExit(
+                          f"::error::SUSFS Android {version} sigue port_pending. "
+                          "No se iniciará una compilación que pueda etiquetarse incorrectamente."
+                      )
+
+          include = []
+          for version, profile in itertools.product(versions, selected_profiles):
+              include.append({
+                  "android": version,
+                  "variant": profile,
+                  "susfs": susfs,
+                  "root_engine": engine,
+                  "asset": f"SM-A356E_{version}_Opensource.zip",
+                  "sha256": hashes[version],
+                  "source_url": (
+                      f"https://github.com/{os.environ['GITHUB_REPOSITORY']}"
+                      f"/releases/download/samsung-sources/SM-A356E_{version}_Opensource.zip"
+                  ),
+              })
+
           print("matrix=" + json.dumps({"include": include}, separators=(",", ":")))
+          print(f"Validated {len(include)} unique kernel build(s).", file=sys.stderr)
           PY
 
   build:
@@ -111,7 +168,7 @@ jobs:
           EXPECTED_SHA256: ${{ matrix.sha256 }}
         run: |
           set -euo pipefail
-          echo "Android ${{ matrix.android }} — $SOURCE_ASSET"
+          echo "Android ${{ matrix.android }} — ${{ matrix.variant }} — SUSFS=${{ matrix.susfs }} — ROOT=${{ matrix.root_engine }}"
           curl --fail --location --retry 3 --retry-all-errors \
             --output "$RUNNER_TEMP/source.zip" "$SOURCE_URL" || {
               echo "::error::No se pudo descargar $SOURCE_ASSET. Comprueba el asset del Release samsung-sources."
@@ -148,16 +205,14 @@ jobs:
         env:
           FPK: "1"
           KSU: "0"
-          FPK_MGLRU: ${{ (inputs.variant == 'fpk-mglru' || inputs.variant == 'fpk-performance') && '1' || '0' }}
-          FPK_ZRAM_LZ4: ${{ inputs.variant == 'fpk-performance' && '1' || '0' }}
-          SUSFS: ${{ inputs.susfs || '0' }}
+          FPK_MGLRU: ${{ (matrix.variant == 'fpk-mglru' || matrix.variant == 'fpk-performance') && '1' || '0' }}
+          FPK_ZRAM_LZ4: ${{ matrix.variant == 'fpk-performance' && '1' || '0' }}
+          SUSFS: ${{ matrix.susfs }}
         run: |
           set -euo pipefail
           bash build.sh "$RUNNER_TEMP/source.zip" "$RUNNER_TEMP/fpk-work"
 
-      # CHECKPOINT: publish the complete dist payload immediately after build.sh.
-      # This runs before packaging/verification so a later failure cannot erase
-      # the already-compiled Image, DTB, DTBOs, modules, config and build reports.
+      # Preserve the complete build output before packaging or verification.
       - name: Create raw build checkpoint
         if: success()
         shell: bash
@@ -170,7 +225,7 @@ jobs:
           test -s "$DIST/source.txt"
           test -s "$DIST/SHA256SUMS"
           mkdir -p "$RUNNER_TEMP/fpk-checkpoint"
-          tar --zstd -cf "$RUNNER_TEMP/fpk-checkpoint/FPK-RAW-Android-${{ matrix.android }}-${{ inputs.variant || 'fpk-stock' }}-run-${{ github.run_id }}.tar.zst" \
+          tar --zstd -cf "$RUNNER_TEMP/fpk-checkpoint/FPK-RAW-Android-${{ matrix.android }}-${{ matrix.variant }}-SUSFS-${{ matrix.susfs }}-ROOT-${{ matrix.root_engine }}-run-${{ github.run_id }}.tar.zst" \
             -C "$RUNNER_TEMP/fpk-work" dist
           zstd -t "$RUNNER_TEMP/fpk-checkpoint/"*.tar.zst
           sha256sum "$RUNNER_TEMP/fpk-checkpoint/"*.tar.zst > "$RUNNER_TEMP/fpk-checkpoint/SHA256SUMS.txt"
@@ -193,16 +248,12 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      # build.sh already runs the Samsung CPU/GPU audits before compilation and
-      # writes SHA256SUMS after all dist files are finalized. Do not run those
-      # auditors a second time here: they rewrite the reports and invalidate
-      # the manifest that AnyKernel3 correctly verifies.
       - name: Verify detected Android source and selected profile
         env:
           EXPECTED_ANDROID: ${{ matrix.android }}
           EXPECTED_FPK: "1"
-          EXPECTED_MGLRU: ${{ (inputs.variant == 'fpk-mglru' || inputs.variant == 'fpk-performance') && '1' || '0' }}
-          EXPECTED_ZRAM_LZ4: ${{ inputs.variant == 'fpk-performance' && '1' || '0' }}
+          EXPECTED_MGLRU: ${{ (matrix.variant == 'fpk-mglru' || matrix.variant == 'fpk-performance') && '1' || '0' }}
+          EXPECTED_ZRAM_LZ4: ${{ matrix.variant == 'fpk-performance' && '1' || '0' }}
           DETECTED_FILE: ${{ runner.temp }}/fpk-work/dist/source.txt
         run: |
           set -euo pipefail
@@ -227,9 +278,9 @@ jobs:
           mkdir -p "$RUNNER_TEMP/fpk-flashable"
           bash tools/create_anykernel3.sh \
             "$RUNNER_TEMP/fpk-work/dist" \
-            "$RUNNER_TEMP/fpk-flashable/ChristyKernel-FPK-Android-${{ matrix.android }}-SM-A356E-${{ inputs.variant || 'fpk-stock' }}-run-${{ github.run_id }}.zip" \
+            "$RUNNER_TEMP/fpk-flashable/ChristyKernel-FPK-Android-${{ matrix.android }}-SM-A356E-${{ matrix.variant }}-SUSFS-${{ matrix.susfs }}-ROOT-${{ matrix.root_engine }}-run-${{ github.run_id }}.zip" \
             --android "${{ matrix.android }}" \
-            --variant "${{ inputs.variant || 'fpk-stock' }}"
+            --variant "${{ matrix.variant }}"
 
       - name: Upload flashable AnyKernel3 ZIP (direct file)
         if: success()
@@ -257,9 +308,9 @@ jobs:
           mkdir -p "$RUNNER_TEMP/fpk-verification"
           python3 tools/create_verification_bundle.py \
             "$RUNNER_TEMP/fpk-work/dist" \
-            "$RUNNER_TEMP/fpk-verification/FPK-A35-VERIFY-Android-${{ matrix.android }}-${{ inputs.variant || 'fpk-stock' }}-run-${{ github.run_id }}.zip" \
+            "$RUNNER_TEMP/fpk-verification/FPK-A35-VERIFY-Android-${{ matrix.android }}-${{ matrix.variant }}-SUSFS-${{ matrix.susfs }}-ROOT-${{ matrix.root_engine }}-run-${{ github.run_id }}.zip" \
             --android "${{ matrix.android }}" \
-            --variant "${{ inputs.variant || 'fpk-stock' }}" \
+            --variant "${{ matrix.variant }}" \
             --commit "$GITHUB_SHA" \
             --run-id "$GITHUB_RUN_ID" \
             --run-attempt "$GITHUB_RUN_ATTEMPT"
@@ -277,7 +328,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: fpk-a35-android-${{ matrix.android }}-${{ inputs.variant || 'fpk-stock' }}-failed-${{ github.run_number }}
+          name: fpk-a35-android-${{ matrix.android }}-${{ matrix.variant }}-susfs-${{ matrix.susfs }}-root-${{ matrix.root_engine }}-failed-${{ github.run_number }}
           path: |
             ${{ runner.temp }}/fpk-work/dist/*.log
             ${{ runner.temp }}/fpk-work/dist/*.txt
