@@ -10,7 +10,7 @@ FPK Stock significa **sin root, pero con las implementaciones FPK habilitadas**.
 
 Base de trabajo: fuentes Samsung Android 15, 16 y 17 para SM-A356E, Linux 5.15.x, SoC Exynos 1380. El builder identifica la fuente por SHA-256 (no solo por el nombre del archivo) y descarga el asset correspondiente del release `samsung-sources`.
 
-La identidad de `uname -r` se fija como `5.15.153-FPK-ChristyKernel(ChristyGaming18/christiandroid20)`. La firma ocupa 60 caracteres en total y respeta `UTS_LEN=64`. La fecha/hora de compilación se genera dinámicamente en la zona `America/Mexico_City` y aparece en la línea de versión de compilación (`uname -v` / Ajustes → Información de software).
+La identidad de `uname -r` conserva la versión base de cada fuente Samsung y añade el sufijo `-FPK-ChristyKernel-ChristyGaming18-christiandroid20` (51 caracteres). En Android 15, por ejemplo, el release completo ocupa 59 caracteres y respeta `UTS_LEN=64`. La fecha/hora de compilación se genera dinámicamente en la zona `America/Mexico_City` y aparece en la línea de versión de compilación (`uname -v` / Ajustes → Información de software).
 
 ## SUSFS: port Samsung 5.15 (en preparación)
 
