@@ -21,4 +21,8 @@ Do not change a manifest to `ready` until the actual Samsung source tree has bee
 
 Review at minimum `fs/open.c`, `fs/namei.c`, `fs/namespace.c`, `fs/proc/task_mmu.c`, `fs/proc/base.c`, and `fs/proc/cmdline.c` independently for each source version. The requested Christy ISO authorization hook remains pending semantic review; do not add it to SUSFS until the function contract and call context are verified.
 
-The upstream ref is `simonpunk/susfs4ksu:gki-android13-5.15`. Each ready manifest must pin the exact 40-character commit used, rather than tracking a moving branch.
+The selected baseline is SUSFS v2.4.0, `simonpunk/susfs4ksu:gki-android13-5.15`, pinned to commit `35502a890473569883e58e5a0c986c7dbffaddfa`. This is a shared upstream baseline only; it is not yet a port for any of the three Samsung trees. The runner rejects any manifest that changes this pin without an explicit reviewed update.
+
+## Samsung reference warning
+
+WildKernels' Samsung integration is useful as a compatibility reference, and it confirms an SM-A356E One UI 8/8.5 build path. However, its current integration workflow deletes DEFEX blocks from `fs/open.c`, edits KDP_NS handling in `fs/namespace.c`, and disables Samsung KDP/RKP/DEFEX config symbols when SUSFS is enabled. Those steps violate FPK's security-preservation requirements and must **not** be copied. FPK must adapt SUSFS around the OEM security code, or reject the hunk if coexistence cannot be demonstrated.
