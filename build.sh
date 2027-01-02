@@ -524,7 +524,7 @@ else:
 status = report["status"]
 with (pathlib.Path(sys.argv[1]).parent / "source.txt").open("a", encoding="utf-8") as stream:
     stream.write(f"susfs={enabled}\nsusfs_status={status}\nsusfs_patch_count={len(patches)}\n")
-    stream.write("root_engine=" + ("kernelsu-next" if False else "clean") + "\n")
+    stream.write("root_engine=clean\n")
 print(f"Build selection recorded: SUSFS={enabled} ({status}), patches={len(patches)}; root=clean")
 PY
 
