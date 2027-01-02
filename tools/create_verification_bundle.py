@@ -85,6 +85,7 @@ def main() -> int:
     susfs_patches = susfs_report.get("patches")
     checks = {
         "android_source_matches": source.get("android") == args.android,
+        "source_archive_sha256_matches": source.get("source_sha256") == susfs_report.get("source_archive_sha256"),
         "fpk_enabled": source.get("fpk") == "1" and fpk_config_matches,
         "variant_mglru_requested_matches": source.get("fpk_mglru_requested") == expected_mglru,
         "variant_mglru_config_matches": expected_mglru == "0" or mglru_enabled,
