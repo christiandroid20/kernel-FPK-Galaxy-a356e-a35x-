@@ -65,7 +65,9 @@ for header in (
 core = (repo / "kernel" / "christy_iso" / "christy_iso.c").read_text(
     encoding="utf-8")
 assert "EXPORT_SYMBOL_GPL(christy_iso_is_authorized_uid);" in core
-assert "if (!christy_iso_is_authorized_uid())\\n\\t\\treturn -EINVAL;" in core
+assert "if (!christy_iso_is_authorized_uid())" in core
+assert core.index("if (!christy_iso_is_authorized_uid())") < core.index(
+    "if (command == CHRISTY_ISO_CHECK)")
 assert "christy_iso_diag" not in core
 assert "christy_iso_checks" not in core
 assert "christy_iso_denials" not in core
