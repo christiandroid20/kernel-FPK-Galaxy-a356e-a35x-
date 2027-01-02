@@ -26,6 +26,8 @@ def main() -> int:
     parser.add_argument("output", type=pathlib.Path)
     parser.add_argument("--android", choices=("15", "16", "17"), required=True)
     parser.add_argument("--variant", choices=("fpk-stock", "fpk-mglru", "fpk-performance"), required=True)
+    parser.add_argument("--susfs", choices=("0", "1"), required=True)
+    parser.add_argument("--root-engine", choices=("clean", "kernelsu-next", "apatch", "magisk"), required=True)
     parser.add_argument("--commit", required=True)
     parser.add_argument("--run-id", required=True)
     parser.add_argument("--run-attempt", required=True)
@@ -78,6 +80,9 @@ def main() -> int:
     mglru_enabled = "CONFIG_LRU_GEN_ENABLED=y" in config_lines
     lz4_enabled = "CONFIG_ZRAM_DEF_COMP_LZ4=y" in config_lines
     zram_default = source.get("fpk_zram_default", "")
+    susfs_report = json.loads((dist / "susfs-integration-report.json").read_text(encoding="utf-8"))
+    expected_susfs_status = "disabled" if args.susfs == "0" else "patches_applied"
+    susfs_patches = susfs_report.get("patches")
     checks = {
         "android_source_matches": source.get("android") == args.android,
         "fpk_enabled": source.get("fpk") == "1" and fpk_config_matches,
@@ -87,6 +92,11 @@ def main() -> int:
         "variant_zram_lz4_config_matches": lz4_enabled == (expected_lz4 == "1"),
         "variant_zram_default_matches": (zram_default == "lz4") == (expected_lz4 == "1"),
         "kernel_su_disabled": source.get("ksu") == "0" and ksu_config_disabled,
+        "susfs_selection_matches": source.get("susfs") == args.susfs and susfs_report.get("susfs_enabled") is (args.susfs == "1"),
+        "susfs_status_matches": source.get("susfs_status") == expected_susfs_status and susfs_report.get("status") == expected_susfs_status,
+        "susfs_patch_count_matches": isinstance(susfs_patches, list) and source.get("susfs_patch_count") == str(len(susfs_patches)) and ((args.susfs == "0" and len(susfs_patches) == 0) or (args.susfs == "1" and len(susfs_patches) > 0)),
+        "susfs_patch_results_valid": isinstance(susfs_patches, list) and all(item.get("status") == "applied" for item in susfs_patches),
+        "root_engine_clean": args.root_engine == "clean" and source.get("root_engine") == "clean",
         "filesystem_ext4_builtin": "CONFIG_EXT4_FS=y" in config_lines,
         "filesystem_f2fs_builtin": "CONFIG_F2FS_FS=y" in config_lines,
         "filesystem_erofs_builtin": "CONFIG_EROFS_FS=y" in config_lines,
@@ -118,6 +128,10 @@ def main() -> int:
         "variant": args.variant,
         "fpk_enabled": True,
         "kernel_su_enabled": False,
+        "root_engine": args.root_engine,
+        "susfs_enabled": args.susfs == "1",
+        "susfs_status": susfs_report.get("status"),
+        "susfs_patch_count": len(susfs_patches) if isinstance(susfs_patches, list) else None,
         "firmware_target_note": "Build-source family only; exact installed PDA/build and boot-chain compatibility are not asserted.",
         "git_commit": args.commit,
         "github_actions_run_id": args.run_id,
@@ -141,11 +155,15 @@ kernel boots on a particular firmware or that its boot-chain components match.
 Device target: Samsung Galaxy A35 5G (SM-A356E)
 Android source: {android}
 Variant: {variant}
+SUSFS: {susfs} ({susfs_status})
+Root engine: {root_engine}
 Git commit: {commit}
 Actions run: {run}
 
 See manifest.json for checks, file hashes, and limitations.
-""".format(android=args.android, variant=args.variant, commit=args.commit, run=args.run_id)
+""".format(android=args.android, variant=args.variant, susfs=args.susfs,
+             susfs_status=susfs_report.get("status"), root_engine=args.root_engine,
+             commit=args.commit, run=args.run_id)
 
     output.parent.mkdir(parents=True, exist_ok=True)
     root = f"FPK-A35-VERIFY-Android{args.android}-{args.variant}-run{args.run_id}"
