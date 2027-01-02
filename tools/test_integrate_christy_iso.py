@@ -50,4 +50,25 @@ with tempfile.TemporaryDirectory(prefix="christy-iso-test-") as temp:
     assert (kernel / "security" / "Makefile").read_text(
         encoding="utf-8").count("obj-$(CONFIG_CHRISTY_NAMESPACE_ISO) += christy_iso/") == 1
 
+# Verify the source API is safe when CONFIG_CHRISTY_NAMESPACE_ISO is disabled.
+for header in (
+    repo / "kernel" / "christy_iso" / "include" / "linux" / "christy_iso.h",
+    repo / "kernel" / "christy_iso" / "christy_iso.h",
+):
+    data = header.read_text(encoding="utf-8")
+    assert "#ifdef CONFIG_CHRISTY_NAMESPACE_ISO" in data
+    assert "static inline bool christy_iso_is_authorized_uid(void)" in data
+    assert "return false;" in data
+    assert "static inline long christy_iso_prctl" in data
+    assert "return -EINVAL;" in data
+
+core = (repo / "kernel" / "christy_iso" / "christy_iso.c").read_text(
+    encoding="utf-8")
+assert "EXPORT_SYMBOL_GPL(christy_iso_is_authorized_uid);" in core
+assert "if (!christy_iso_is_authorized_uid())\\n\\t\\treturn -EINVAL;" in core
+assert "christy_iso_diag" not in core
+assert "christy_iso_checks" not in core
+assert "christy_iso_denials" not in core
+assert "proc_create(" not in core
+
 print("Christy ISO synthetic integration test: PASS")
