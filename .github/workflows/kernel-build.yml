@@ -280,6 +280,7 @@ jobs:
           path: |
             ${{ runner.temp }}/fpk-work/dist/*.log
             ${{ runner.temp }}/fpk-work/dist/*.txt
+            ${{ runner.temp }}/fpk-work/dist/*.json
             ${{ runner.temp }}/fpk-work/dist/SHA256SUMS
           if-no-files-found: ignore
           retention-days: 7
