@@ -88,7 +88,7 @@ def self_test() -> None:
                 "susfs_enabled": False, "status": "disabled", "patches": [],
             }
             (dist / "susfs-integration-report.json").write_text(json.dumps(report))
-            assert len(verify(dist, "15", variant, "0", "clean")) == 14
+            assert len(verify(dist, "15", variant, "0", "clean")) == 15
     print("FPK build-selection verification self-test: PASS (all profiles, Clean, SUSFS disabled)")
 
 
