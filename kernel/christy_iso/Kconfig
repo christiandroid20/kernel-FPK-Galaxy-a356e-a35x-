@@ -1,8 +1,8 @@
 config CHRISTY_NAMESPACE_ISO
-	bool "Christy namespace isolation and manager diagnostics"
+	bool "Christy namespace isolation and manager authorization"
 	depends on PROC_FS
 	default n
 	help
-	  Adds a restricted diagnostic/control interface for Christy Kernel
-	  Manager. It does not hide tasks, alter procfs globally, bypass LSM
-	  decisions, or change Verified Boot/root reporting.
+	  Adds a restricted authorization/control interface for Christy Kernel
+	  Manager. It does not create procfs diagnostics, hide tasks, alter procfs
+	  globally, bypass LSM decisions, or change Verified Boot/root reporting.
