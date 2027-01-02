@@ -58,11 +58,14 @@ def main():
     digest=sha(path)
     if digest!=item.get("sha256"): raise ValueError(f"patch SHA-256 mismatch: {item['file']}")
     verified.append((path,item["file"],digest))
-   for path,name,digest in verified:
-    subprocess.run(["git","apply","--check","--whitespace=error",str(path)],cwd=a.source,check=True)
-   for path,name,digest in verified:
-    subprocess.run(["git","apply","--whitespace=error",str(path)],cwd=a.source,check=True)
-    report["patches"].append({"file":name,"sha256":digest,"status":"applied"})
+   if verified:
+    patch_paths=[str(path) for path,name,digest in verified]
+    # Validate the complete ordered patchset as one transaction. Checking
+    # patches individually against the pristine tree can miss inter-patch conflicts.
+    subprocess.run(["git","apply","--check","--whitespace=error",*patch_paths],cwd=a.source,check=True)
+    subprocess.run(["git","apply","--whitespace=error",*patch_paths],cwd=a.source,check=True)
+    for path,name,digest in verified:
+     report["patches"].append({"file":name,"sha256":digest,"status":"applied"})
    report["status"]="patches_applied"; report["upstream"]["commit"]=commit
  except Exception as e:
   report["errors"].append(str(e))
