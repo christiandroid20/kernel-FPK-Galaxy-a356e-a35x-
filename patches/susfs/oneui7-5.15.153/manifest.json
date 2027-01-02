@@ -8,7 +8,8 @@
   "upstream": {
     "repository": "https://gitlab.com/simonpunk/susfs4ksu",
     "ref": "gki-android13-5.15",
-    "commit": null
+    "version": "2.4.0",
+    "commit": "35502a890473569883e58e5a0c986c7dbffaddfa"
   },
   "status": "port_pending",
   "patches": [],
@@ -33,5 +34,5 @@
     "requested": "christy_iso_is_authorized_uid()",
     "status": "pending_semantic_review"
   },
-  "note": "No patch is claimed or applied. Change status to ready only after source-specific manual port, review, SHA-256 pinning, and clean git apply --check."
+  "note": "Upstream SUSFS v2.4.0 is pinned to an exact commit. This is a source baseline only, not a device port. Keep port_pending until source-specific patches are manually adapted, reviewed, hashed, and pass git apply --check without disabling Samsung protections."
 }
