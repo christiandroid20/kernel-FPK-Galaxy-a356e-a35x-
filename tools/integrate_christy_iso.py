@@ -66,6 +66,7 @@ if include not in text:
     insert_at = 1 if lines and lines[0].startswith("/* SPDX-License-Identifier:") else 0
     lines.insert(insert_at, include + "\n")
     text = "".join(lines)
+    sysc.write_text(text, encoding="utf-8")
 marker = "case PR_CHRISTY_ISO:"
 if marker not in text:
     start = text.find("SYSCALL_DEFINE5(prctl")
