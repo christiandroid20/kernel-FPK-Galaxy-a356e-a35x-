@@ -27,7 +27,7 @@ def main():
   patch_path=folder/"0001-susfs-port.patch"; patch_path.write_text(patch)
   digest=hashlib.sha256(patch.encode()).hexdigest()
   ready={"status":"ready","kernel_version":"5.15.153","source_archive_sha256":SHA,
-   "upstream":{"commit":"a"*40},"patches":[{"file":patch_path.name,"sha256":digest}]}
+   "upstream":{"repository":"https://gitlab.com/simonpunk/susfs4ksu","ref":"gki-android13-5.15","version":"2.4.0","commit":"35502a890473569883e58e5a0c986c7dbffaddfa"},"patches":[{"file":patch_path.name,"sha256":digest}]}
   manifest.write_text(json.dumps(ready))
   applied=invoke(src,patches,report,"1")
   assert applied.returncode==0, applied.stderr
