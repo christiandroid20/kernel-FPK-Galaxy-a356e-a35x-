@@ -1,48 +1,53 @@
-# FPK A35 — compilación por base Android
+# FPK A35 — matriz de compilación
 
-El workflow `.github/workflows/kernel-build.yml` permite compilar de forma independiente las fuentes Samsung Android 15, 16 y 17. En una sola ejecución manual se pueden proporcionar una, dos o las tres URL; cada fuente se ejecuta en un job separado.
+El workflow `.github/workflows/kernel-build.yml` permite seleccionar varias versiones Android y varios perfiles en una misma ejecución manual. Genera el producto cartesiano de las selecciones, elimina duplicados y crea un job independiente por combinación.
 
-## Entradas
+## Entradas de GitHub Actions
 
-- `source_url_a15`: URL HTTPS del ZIP oficial Samsung SM-A356E Android 15.
-- `source_url_a16`: URL HTTPS del ZIP oficial Samsung SM-A356E Android 16.
-- `source_url_a17`: URL HTTPS del ZIP oficial Samsung SM-A356E Android 17.
-- `variant`: `stock` o `fpk`.
+- `android_versions`: lista separada por comas: `15`, `16`, `17`; por ejemplo `15,16,17`.
+- `profiles`: lista separada por comas: `fpk-stock`, `fpk-mglru`, `fpk-performance`.
+- `susfs`: `0` o `1`. Si está activado, el preflight exige que cada manifest seleccionado esté `ready` y contenga parches. Los tres ports están actualmente `port_pending`, por lo que SUSFS=1 se rechaza antes de descargar fuentes o compilar.
+- `root_engine`: `clean`, `kernelsu-next`, `apatch` o `magisk`. Por ahora solo `clean` pasa el preflight. Las otras opciones se muestran para la arquitectura prevista, pero se rechazan hasta que cada integración esté implementada y revisada contra RKP/KDP/DEFEX/PROCA/CFI/SELinux. No se desactivan protecciones Samsung para forzar builds.
 
-El builder verifica el SHA-256 del archivo descargado contra la lista permitida de `build.sh`. Por tanto, una URL HTTPS arbitraria no basta: el contenido debe corresponder exactamente a una fuente conocida. La matriz confirma además que la versión detectada coincida con la entrada del job.
+## Matriz
 
-## Qué genera
+Cada combinación Android × perfil genera un job:
 
-Cada job produce artefactos de compilación separados, identificados por Android y variante. Incluyen Image, configuración final, System.map, Module.symvers, DTB/DTBO, módulos y hashes.
+| Android | Perfil | MGLRU | ZRAM LZ4 |
+|---|---|---:|---:|
+| cualquiera | fpk-stock | no | no |
+| cualquiera | fpk-mglru | sí | no |
+| cualquiera | fpk-performance | sí | sí |
 
-**No son imágenes flasheables ni instaladores.** No contienen una combinación validada de boot/vendor_boot, ramdisk, AVB, vbmeta ni recuperación. No se deben instalar.
+Ejemplos:
+- Android 15 + los tres perfiles = 3 kernels.
+- Las tres versiones Android + Performance = 3 kernels.
+- Las tres versiones + los tres perfiles = 9 kernels.
 
-## Dependencias que aún requieren cierre
+El workflow limita el paralelismo a 3 jobs. Cada artefacto incluye Android, perfil, SUSFS y motor solicitado en su nombre. Las fuentes Samsung se descargan desde el release `samsung-sources` y se verifican contra SHA-256 inmutables antes de extraerlas.
 
-El builder conserva referencias de Clang y herramientas Android; los refs móviles de build-tools deben quedar fijados a commits inmutables y contrastados con la receta Samsung exacta antes de declarar la compilación reproducible. El código FPK CPU debe compilarse y probarse por separado en cada árbol. La variante inicial recomendada para establecer baseline es `stock`, sin FPK ni KernelSU.
+## Estado de las integraciones
 
-## Estado
+- SUSFS tiene auditor, selector y manifests por fuente, pero A15/A16/A17 siguen `port_pending`; no se afirma que esté integrado.
+- Clean es el único motor de superusuario construible actualmente (sin root).
+- KernelSU-Next, APatch y Magisk requieren integración y revisión independientes. Su selección falla de forma explícita antes de consumir recursos de compilación.
+- Los tres perfiles mantienen las asignaciones de configuración existentes en `build.sh`.
+- El builder mantiene sus auditorías de Christy ISO, CPU, GPU, configuración, kernelrelease y empaquetado.
 
-- [x] Separación de entradas A15/A16/A17.
-- [x] Jobs independientes con ejecución paralela.
-- [x] Validación HTTPS y SHA-256 de fuente.
-- [x] Comprobación de versión detectada.
-- [x] Artefactos separados por base y variante.
-- [ ] Ejecutar con los ZIP oficiales exactos.
-- [ ] Comparar logs, configuración, DTB/DTBO y módulos.
-- [ ] Fijar los commits exactos de todos los build tools.
-- [ ] Validar el driver FPK CPU en las tres fuentes.
-- [ ] Crear empaquetado instalable solo después de identificar y verificar las particiones y la ruta de recuperación del firmware exacto.
+## Artefactos y límites
 
-## Paquete de verificación automático
+Cada job publica:
+- checkpoint crudo con `Image`, `.config`, DTB/DTBO, módulos e informes;
+- ZIP AnyKernel3 y SHA-256;
+- paquete ZIP de verificación y diagnósticos si falla.
 
-Después de validar los artefactos, cada job crea un ZIP separado llamado
-`FPK-A35-VERIFY-...`. Es un paquete **NO FLASHEABLE** que incluye los artefactos
-crudos, `manifest.json`, hashes por archivo y el resultado de comprobaciones
-sobre la cabecera ARM64, módulos, DTBO, fuente Android, variante FPK y KSU
-desactivado. También se publica como un segundo artifact de Actions junto a los
-artefactos de compilación originales.
+Una compilación exitosa no demuestra por sí sola que el kernel arranque en un SM-A356E físico. No se debe instalar hasta validar el firmware, el empaquetado, el arranque y las regresiones en el dispositivo.
 
-Este paquete facilita auditorías y comparación entre builds; no es un recovery
-ZIP, AnyKernel, boot.img, Odin TAR ni TAR.MD5. Una ejecución exitosa no certifica
-que el kernel arranque en el firmware instalado.
+## Validación pendiente
+
+- [ ] Ejecutar GitHub Actions en esta rama con Android 15 + perfil fpk-stock + SUSFS=0 + Clean.
+- [ ] Ejecutar una matriz 3×3 sin SUSFS para comprobar los nueve jobs.
+- [ ] Portar y revisar SUSFS en cada fuente Samsung antes de habilitar SUSFS=1.
+- [ ] Integrar y validar cada motor de superusuario antes de permitir su build.
+- [ ] Comparar logs, configuración, DTB/DTBO, módulos y hashes de las tres fuentes.
+- [ ] Validar el arranque y estabilidad en hardware real.
