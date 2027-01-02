@@ -51,10 +51,10 @@ def main():
   # Even a syntactically valid SUSFS patch must be rejected if it removes an
   # OEM enforcement hook such as DEFEX. The real source tree must stay intact.
   security_patch=(
-   "--- a/fs/open.c\\n+++ b/fs/open.c\\n@@ -1,2 +1,1 @@\\n"
-   "-#ifdef CONFIG_SECURITY_DEFEX\\n"
-   "-\\t\\tif (!IS_ERR(f) && task_defex_enforce(current, f, -__NR_openat)) {\\n"
-   "+\\t\\t/* SUSFS must preserve DEFEX enforcement */\\n"
+   "--- a/fs/open.c\n+++ b/fs/open.c\n@@ -1,2 +1,1 @@\n"
+   "-#ifdef CONFIG_SECURITY_DEFEX\n"
+   "-\t\tif (!IS_ERR(f) && task_defex_enforce(current, f, -__NR_openat)) {\n"
+   "+\t\t/* SUSFS must preserve DEFEX enforcement */\n"
   )
   security_path=folder/"0003-security-removal.patch"
   security_path.write_text(security_patch)
@@ -64,7 +64,7 @@ def main():
   security=invoke(src,patches,report,"1")
   assert security.returncode!=0
   assert "security enforcement" in security.stderr
-  assert (src/"sample.txt").read_text()=="before\\n"
+  assert (src/"sample.txt").read_text()=="before\n"
   assert json.loads(report.read_text())["status"]=="blocked"
  print("SUSFS patchset runner self-test: PASS (fail-closed, atomic conflicts, OEM security preservation)")
 
