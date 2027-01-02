@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Select and apply a reviewed, source-specific SUSFS patchset fail-closed."""
 from __future__ import annotations
-import argparse, hashlib, json, re, subprocess, sys
+import argparse, hashlib, json, re, shutil, subprocess, sys, tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -59,11 +59,63 @@ def main():
     if digest!=item.get("sha256"): raise ValueError(f"patch SHA-256 mismatch: {item['file']}")
     verified.append((path,item["file"],digest))
    if verified:
-    patch_paths=[str(path) for path,name,digest in verified]
-    # Validate the complete ordered patchset as one transaction. Checking
-    # patches individually against the pristine tree can miss inter-patch conflicts.
-    subprocess.run(["git","apply","--check","--whitespace=error",*patch_paths],cwd=a.source,check=True)
-    subprocess.run(["git","apply","--whitespace=error",*patch_paths],cwd=a.source,check=True)
+    touched=set()
+    for patch_path,name,digest in verified:
+     text=patch_path.read_text(encoding="utf-8",errors="replace")
+     for line in text.splitlines():
+      candidate=None
+      if line.startswith("diff --git "):
+       match=re.match(r"diff --git a/(.+) b/(.+)$",line)
+       if match: touched.update((match.group(1),match.group(2)))
+      elif line.startswith("--- a/"):
+       candidate=line[6:].split("\\t",1)[0]
+      elif line.startswith("+++ b/"):
+       candidate=line[6:].split("\\t",1)[0]
+      if candidate: touched.add(candidate)
+    if not touched: raise ValueError("patchset does not declare any safe source paths")
+    safe_paths=[]
+    for rel in sorted(touched):
+     item=Path(rel)
+     if item.is_absolute() or ".." in item.parts or not item.parts:
+      raise ValueError(f"unsafe path in patchset: {rel}")
+     resolved=(a.source/item).resolve()
+     if a.source.resolve() not in resolved.parents:
+      raise ValueError(f"patch path escapes Samsung source: {rel}")
+     safe_paths.append(item)
+    # Test patches in their declared order on a temporary overlay containing
+    # only touched files. This catches inter-patch conflicts before touching
+    # the real Samsung tree and avoids copying the multi-gigabyte source tree.
+    with tempfile.TemporaryDirectory(prefix="fpk-susfs-preflight-") as td:
+     trial=Path(td)/"trial"; trial.mkdir()
+     for rel in safe_paths:
+      original=a.source/rel
+      if original.is_file():
+       target=trial/rel; target.parent.mkdir(parents=True,exist_ok=True)
+       shutil.copy2(original,target)
+     for patch_path,name,digest in verified:
+      subprocess.run(["git","apply","--check","--whitespace=error",str(patch_path)],cwd=trial,check=True)
+      subprocess.run(["git","apply","--whitespace=error",str(patch_path)],cwd=trial,check=True)
+     # Keep backups of all touched files so an unexpected I/O/apply failure
+     # during the real application can be rolled back completely.
+     backup=Path(td)/"backup"; backup.mkdir()
+     existed={}
+     for rel in safe_paths:
+      original=a.source/rel
+      existed[str(rel)]=original.is_file()
+      if original.is_file():
+       target=backup/rel; target.parent.mkdir(parents=True,exist_ok=True)
+       shutil.copy2(original,target)
+     try:
+      for patch_path,name,digest in verified:
+       subprocess.run(["git","apply","--whitespace=error",str(patch_path)],cwd=a.source,check=True)
+     except Exception:
+      for rel in safe_paths:
+       original=a.source/rel; saved=backup/rel
+       if existed[str(rel)] and saved.is_file():
+        original.parent.mkdir(parents=True,exist_ok=True); shutil.copy2(saved,original)
+       elif original.exists():
+        original.unlink()
+      raise
     for path,name,digest in verified:
      report["patches"].append({"file":name,"sha256":digest,"status":"applied"})
    report["status"]="patches_applied"; report["upstream"]["commit"]=commit
