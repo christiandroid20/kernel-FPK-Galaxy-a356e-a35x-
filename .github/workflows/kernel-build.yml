@@ -16,6 +16,12 @@ on:
         type: choice
         options: [fpk-stock, fpk-mglru, fpk-performance]
         default: fpk-stock
+      susfs:
+        description: Apply the reviewed SUSFS port for the selected Samsung source (currently fail-closed until each port is ready)
+        required: true
+        type: choice
+        options: ['0', '1']
+        default: '0'
 
 permissions:
   contents: read
@@ -36,6 +42,7 @@ jobs:
         env:
           ANDROID_VERSION: ${{ inputs.android_version || '15' }}
           VARIANT: ${{ inputs.variant || 'fpk-stock' }}
+          SUSFS: ${{ inputs.susfs || '0' }}
         run: |
           set -euo pipefail
           case "$ANDROID_VERSION" in
@@ -47,6 +54,7 @@ jobs:
             fpk-stock|fpk-mglru|fpk-performance) ;;
             *) echo "::error::Variante no soportada"; exit 2 ;;
           esac
+          case "$SUSFS" in 0|1) ;; *) echo "::error::SUSFS debe ser 0 o 1"; exit 2 ;; esac
           python3 - "$VERSIONS" >> "$GITHUB_OUTPUT" <<'PY'
           import json, os, sys
           hashes = {
@@ -89,7 +97,7 @@ jobs:
           bash -n tools/fpk_baseline.sh
           bash -n tools/package.sh
           bash -n tools/create_anykernel3.sh
-          python3 -m py_compile tools/create_verification_bundle.py tools/verify_mkcompile.py tools/audit_samsung_gpu.py tools/audit_samsung_cpu.py tools/integrate_christy_iso.py tools/test_integrate_christy_iso.py tools/audit_susfs_compat.py tools/test_audit_susfs_compat.py
+          python3 -m py_compile tools/create_verification_bundle.py tools/verify_mkcompile.py tools/audit_samsung_gpu.py tools/audit_samsung_cpu.py tools/integrate_christy_iso.py tools/test_integrate_christy_iso.py tools/audit_susfs_compat.py tools/test_audit_susfs_compat.py tools/apply_susfs_patchset.py
           python3 tools/verify_mkcompile.py --self-test
           python3 tools/test_integrate_christy_iso.py
           python3 tools/audit_susfs_compat.py --self-test
@@ -141,6 +149,7 @@ jobs:
           KSU: "0"
           FPK_MGLRU: ${{ (inputs.variant == 'fpk-mglru' || inputs.variant == 'fpk-performance') && '1' || '0' }}
           FPK_ZRAM_LZ4: ${{ inputs.variant == 'fpk-performance' && '1' || '0' }}
+          SUSFS: ${{ inputs.susfs || '0' }}
         run: |
           set -euo pipefail
           bash build.sh "$RUNNER_TEMP/source.zip" "$RUNNER_TEMP/fpk-work"
