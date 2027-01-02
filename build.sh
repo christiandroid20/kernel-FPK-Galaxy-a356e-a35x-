@@ -25,10 +25,12 @@ FPK=${FPK:-1}
 KSU=${KSU:-0}
 FPK_MGLRU=${FPK_MGLRU:-0}
 FPK_ZRAM_LZ4=${FPK_ZRAM_LZ4:-0}
+SUSFS=${SUSFS:-0}
 case "$FPK" in 0|1) ;; *) echo "ERROR: FPK debe ser 0 o 1" >&2; exit 2;; esac
 case "$KSU" in 0|1) ;; *) echo "ERROR: KSU debe ser 0 o 1" >&2; exit 2;; esac
 case "$FPK_MGLRU" in 0|1) ;; *) echo "ERROR: FPK_MGLRU debe ser 0 o 1" >&2; exit 2;; esac
 case "$FPK_ZRAM_LZ4" in 0|1) ;; *) echo "ERROR: FPK_ZRAM_LZ4 debe ser 0 o 1" >&2; exit 2;; esac
+case "$SUSFS" in 0|1) ;; *) echo "ERROR: SUSFS debe ser 0 o 1" >&2; exit 2;; esac
 if [[ "$FPK_ZRAM_LZ4" == "1" && "$FPK" != "1" ]]; then
   echo "ERROR: ZRAM LZ4 experimental requiere FPK=1" >&2
   exit 2
@@ -69,6 +71,14 @@ tar -xzf "$W/Kernel.tar.gz" -C "$W/src"
 # This is read-only and deliberately does not apply generic GKI patches.
 python3 "$HERE/tools/audit_susfs_compat.py" "$W/src" --android "$AND" \
   --output "$D/susfs-source-audit.json"
+
+# Select the version-specific SUSFS patchset from the verified Samsung source SHA.
+# SUSFS=0 writes a disabled report without changing source; SUSFS=1 fails closed
+# until the selected patchset is fully ported, pinned and reviewed.
+python3 "$HERE/tools/apply_susfs_patchset.py" \
+  --android "$AND" --source-sha256 "$SRC_SHA" --source "$W/src" \
+  --patch-root "$HERE/patches/susfs" --output "$D/susfs-integration-report.json" \
+  --enabled "$SUSFS"
 
 # Integrate the repository-owned, restricted Christy ISO interface into the
 # extracted Samsung source. The stock source archive remains untouched.
