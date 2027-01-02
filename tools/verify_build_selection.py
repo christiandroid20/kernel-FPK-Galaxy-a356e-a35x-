@@ -40,6 +40,7 @@ def verify(dist: pathlib.Path, android: str, variant: str, susfs: str, root_engi
             and report.get("source_archive_sha256") == ANDROID_SOURCE_SHA[android],
         "fpk_enabled": source.get("fpk") == "1" and "CONFIG_FPK_CPU=y" in config,
         "profile_mglru_request": source.get("fpk_mglru_requested") == expected_mglru,
+        "profile_mglru_metadata": source.get("fpk_mglru_enabled") == ("y" if "CONFIG_LRU_GEN_ENABLED=y" in config else "n"),
         "profile_mglru_config": expected_mglru == "0" or "CONFIG_LRU_GEN_ENABLED=y" in config,
         "profile_zram_request": source.get("fpk_zram_lz4_requested") == expected_lz4,
         "profile_zram_config": expected_lz4 == "0" or "CONFIG_ZRAM_DEF_COMP_LZ4=y" in config,
