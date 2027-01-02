@@ -49,7 +49,13 @@ prctl = root / "include" / "uapi" / "linux" / "prctl.h"
 text = prctl.read_text(encoding="utf-8")
 define = "#define PR_CHRISTY_ISO 0x43524953"
 if define not in text:
-    text = text.rstrip() + "\n\n/* Christy Kernel Manager restricted interface. */\n" + define + "\n"
+    block = "/* Christy Kernel Manager restricted interface. */\n" + define + "\n"
+    endings = list(re.finditer(r"(?m)^#endif\\b", text))
+    if endings:
+        pos = endings[-1].start()
+        text = text[:pos] + block + text[pos:]
+    else:
+        text = text.rstrip() + "\n\n" + block
     prctl.write_text(text, encoding="utf-8")
 
 sysc = root / "kernel" / "sys.c"
