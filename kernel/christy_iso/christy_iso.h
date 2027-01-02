@@ -1,15 +1,23 @@
 /* SPDX-License-Identifier: GPL-2.0 */
-#ifndef _CHRISTY_ISO_H
-#define _CHRISTY_ISO_H
+#ifndef _LINUX_CHRISTY_ISO_H
+#define _LINUX_CHRISTY_ISO_H
 
+#include <linux/errno.h>
 #include <linux/types.h>
 
-#define PR_CHRISTY_ISO 0x43524953UL
-#define CHRISTY_ISO_CHECK 0UL
-#define CHRISTY_ISO_ADD_UID 1UL
-#define CHRISTY_ISO_DEL_UID 2UL
-
-long christy_iso_prctl(unsigned long command, unsigned long value);
+#ifdef CONFIG_CHRISTY_NAMESPACE_ISO
 bool christy_iso_is_authorized_uid(void);
+long christy_iso_prctl(unsigned long command, unsigned long value);
+#else
+static inline bool christy_iso_is_authorized_uid(void)
+{
+	return false;
+}
 
-#endif
+static inline long christy_iso_prctl(unsigned long command, unsigned long value)
+{
+	return -EINVAL;
+}
+#endif /* CONFIG_CHRISTY_NAMESPACE_ISO */
+
+#endif /* _LINUX_CHRISTY_ISO_H */
