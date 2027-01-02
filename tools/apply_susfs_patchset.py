@@ -11,6 +11,9 @@ SOURCES = {
  "17": {"version":"5.15.197","sha256":"cdc9f68317fa8a1814895449d8e305a74d822479a1383810dd3de48099cc188c","directory":"oneui9-5.15.197"},
 }
 UPSTREAM = "https://gitlab.com/simonpunk/susfs4ksu"
+UPSTREAM_REF = "gki-android13-5.15"
+UPSTREAM_VERSION = "2.4.0"
+UPSTREAM_COMMIT = "35502a890473569883e58e5a0c986c7dbffaddfa"
 
 def sha(path: Path) -> str:
  h=hashlib.sha256()
@@ -31,7 +34,7 @@ def main():
  report={"schema":1,"created_utc":datetime.now(timezone.utc).isoformat(),"android":a.android,
   "one_ui":{"15":"7","16":"8","17":"9"}[a.android],"kernel_version":spec["version"],
   "source_archive_sha256":a.source_sha256,"patchset":spec["directory"],"susfs_enabled":a.enabled=="1",
-  "upstream":{"repository":UPSTREAM,"ref":"gki-android13-5.15","commit":None},
+  "upstream":{"repository":UPSTREAM,"ref":UPSTREAM_REF,"version":UPSTREAM_VERSION,"commit":UPSTREAM_COMMIT},
   "status":"disabled" if a.enabled=="0" else "blocked","patches":[],"protections_preserved_by_policy":
   ["DEFEX","KDP","KDP_NS","RKP","PROCA","CFI","SELinux Enforcing"],"errors":[]}
  try:
@@ -43,7 +46,8 @@ def main():
    m=json.loads(manifest_path.read_text())
    if m.get("status")!="ready": raise ValueError("patchset is not marked ready; SUSFS=1 is fail-closed until port and review are complete")
    commit=m.get("upstream",{}).get("commit")
-   if not isinstance(commit,str) or not re.fullmatch(r"[0-9a-f]{40}",commit): raise ValueError("manifest must pin a full 40-character upstream commit")
+   if commit != UPSTREAM_COMMIT: raise ValueError("manifest upstream commit does not match the reviewed SUSFS v2.4.0 pin")
+   if m.get("upstream",{}).get("repository") != UPSTREAM or m.get("upstream",{}).get("ref") != UPSTREAM_REF or m.get("upstream",{}).get("version") != UPSTREAM_VERSION: raise ValueError("manifest upstream repository/ref/version mismatch")
    if m.get("kernel_version")!=spec["version"] or m.get("source_archive_sha256")!=spec["sha256"]: raise ValueError("manifest source identity mismatch")
    entries=m.get("patches")
    if not isinstance(entries,list) or not entries: raise ValueError("ready patchset must list at least one patch")
