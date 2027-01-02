@@ -65,6 +65,10 @@ mkdir -p "$W/src" "$D/modules" "$D/dtbo"
 unzip -q "$ZIP" Kernel.tar.gz -d "$W"
 tar -xzf "$W/Kernel.tar.gz" -C "$W/src"
 
+# Integrate the repository-owned, restricted Christy ISO interface into the
+# extracted Samsung source. The stock source archive remains untouched.
+python3 "$HERE/tools/integrate_christy_iso.py" "$W/src"
+
 # Capture the exact Samsung Mali/DTS implementation before any compile-time changes.
 # The report survives a later compiler failure through the workflow diagnostic upload.
 python3 "$HERE/tools/audit_samsung_gpu.py" "$W/src" "$D/gpu-source-audit.txt"
@@ -206,6 +210,8 @@ DTBOS=(
   set -x
   make "${HOST_BUILD_ARGS[@]}" "${PAHOLE_ARG[@]}" s5e8835-a35xjvxx_defconfig
 
+  ./scripts/config -e CHRISTY_NAMESPACE_ISO
+
   # Public kernel identity: preserve each Samsung source's own base kernel version
   # (A15/A16/A17 may differ) and append the same FPK signature.
   # The suffix is 52 characters; the final release must remain within Linux UTS_LEN=64.
@@ -231,6 +237,10 @@ DTBOS=(
     EROFS_ZIP_OPTION=1
   fi
   make "${HOST_BUILD_ARGS[@]}" "${PAHOLE_ARG[@]}" olddefconfig
+  grep -qx 'CONFIG_CHRISTY_NAMESPACE_ISO=y' .config || {
+    echo "ERROR: Christy ISO no quedó habilitado después de olddefconfig." >&2
+    exit 1
+  }
 
   # Optional A/B performance profile: enable Samsung's existing MGLRU backport
   # only when explicitly selected. No scheduler, GPU OPP, voltage or thermal
