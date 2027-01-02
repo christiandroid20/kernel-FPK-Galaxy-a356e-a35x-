@@ -34,6 +34,19 @@ def main():
   assert (src/"sample.txt").read_text()=="after\n"
   result=json.loads(report.read_text())
   assert result["status"]=="patches_applied" and result["patches"][0]["status"]=="applied"
- print("SUSFS patchset runner self-test: PASS")
+
+  # Two individually applicable patches conflict when composed. The runner
+  # must reject the combined patchset without leaving the first hunk applied.
+  (src/"sample.txt").write_text("before\\n")
+  patch2="--- a/sample.txt\\n+++ b/sample.txt\\n@@ -1 +1 @@\\n-before\\n+other\\n"
+  patch2_path=folder/"0002-conflicting.patch"; patch2_path.write_text(patch2)
+  digest2=hashlib.sha256(patch2.encode()).hexdigest()
+  ready["patches"].append({"file":patch2_path.name,"sha256":digest2})
+  manifest.write_text(json.dumps(ready))
+  conflict=invoke(src,patches,report,"1")
+  assert conflict.returncode!=0
+  assert (src/"sample.txt").read_text()=="before\\n"
+  assert json.loads(report.read_text())["status"]=="blocked"
+ print("SUSFS patchset runner self-test: PASS (fail-closed and atomic conflict rejection)")
 
 if __name__=="__main__": main()
