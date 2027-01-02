@@ -104,6 +104,7 @@ jobs:
           bash -n tools/create_anykernel3.sh
           python3 -m py_compile tools/create_build_matrix.py tools/verify_build_selection.py tools/create_verification_bundle.py tools/verify_mkcompile.py tools/audit_samsung_gpu.py tools/audit_samsung_cpu.py tools/integrate_christy_iso.py tools/test_integrate_christy_iso.py tools/audit_susfs_compat.py tools/test_audit_susfs_compat.py tools/apply_susfs_patchset.py tools/test_apply_susfs_patchset.py
           python3 tools/create_build_matrix.py --self-test
+          python3 tools/verify_build_selection.py --self-test
           python3 tools/verify_mkcompile.py --self-test
           python3 tools/test_integrate_christy_iso.py
           python3 tools/audit_susfs_compat.py --self-test
