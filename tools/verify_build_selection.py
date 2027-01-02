@@ -71,7 +71,7 @@ def self_test() -> None:
             dist.mkdir()
             source = {
                 "android": "15", "source_sha256": ANDROID_SOURCE_SHA["15"],
-                "fpk": "1", "fpk_mglru_requested": mglru,
+                "fpk": "1", "fpk_mglru_requested": mglru, "fpk_mglru_enabled": "y" if mglru == "1" else "n",
                 "fpk_zram_lz4_requested": lz4, "fpk_zram_default": "lz4" if lz4 == "1" else "",
                 "susfs": "0", "susfs_status": "disabled", "susfs_patch_count": "0",
                 "root_engine": "clean", "ksu": "0", "christy_iso": "y",
