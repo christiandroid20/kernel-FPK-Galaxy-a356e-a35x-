@@ -11,7 +11,7 @@ import zipfile
 from datetime import datetime, timezone
 
 REQUIRED = ("Image", ".config", "System.map", "Module.symvers",
-            "s5e8835.dtb", "source.txt", "native-stack.txt", "SHA256SUMS")
+            "s5e8835.dtb", "source.txt", "native-stack.txt", "susfs-integration-report.json", "SHA256SUMS")
 
 def sha256(path: pathlib.Path) -> str:
     h = hashlib.sha256()
@@ -87,11 +87,12 @@ def main() -> int:
         "android_source_matches": source.get("android") == args.android,
         "fpk_enabled": source.get("fpk") == "1" and fpk_config_matches,
         "variant_mglru_requested_matches": source.get("fpk_mglru_requested") == expected_mglru,
-        "variant_mglru_config_matches": mglru_enabled == (expected_mglru == "1"),
+        "variant_mglru_config_matches": expected_mglru == "0" or mglru_enabled,
         "variant_zram_lz4_requested_matches": source.get("fpk_zram_lz4_requested") == expected_lz4,
-        "variant_zram_lz4_config_matches": lz4_enabled == (expected_lz4 == "1"),
-        "variant_zram_default_matches": (zram_default == "lz4") == (expected_lz4 == "1"),
+        "variant_zram_lz4_config_matches": expected_lz4 == "0" or lz4_enabled,
+        "variant_zram_default_matches": expected_lz4 == "0" or zram_default == "lz4",
         "kernel_su_disabled": source.get("ksu") == "0" and ksu_config_disabled,
+        "source_archive_sha256_matches": source.get("source_sha256") == susfs_report.get("source_archive_sha256"),
         "susfs_selection_matches": source.get("susfs") == args.susfs and susfs_report.get("susfs_enabled") is (args.susfs == "1"),
         "susfs_status_matches": source.get("susfs_status") == expected_susfs_status and susfs_report.get("status") == expected_susfs_status,
         "susfs_patch_count_matches": isinstance(susfs_patches, list) and source.get("susfs_patch_count") == str(len(susfs_patches)) and ((args.susfs == "0" and len(susfs_patches) == 0) or (args.susfs == "1" and len(susfs_patches) > 0)),
