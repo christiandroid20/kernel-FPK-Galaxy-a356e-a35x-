@@ -12,32 +12,25 @@ with tempfile.TemporaryDirectory(prefix="christy-iso-test-") as temp:
     kernel = work / "kernel"
     shutil.copytree(repo / "kernel" / "christy_iso",
                     fake_repo / "kernel" / "christy_iso")
-    (fake_repo / "kernel" / "christy_iso" / "include" / "linux").mkdir(
-        parents=True, exist_ok=True)
-    shutil.copy2(repo / "kernel" / "christy_iso" / "include" / "linux" /
-                 "christy_iso.h",
-                 fake_repo / "kernel" / "christy_iso" / "include" / "linux" /
-                 "christy_iso.h")
     (fake_repo / "tools").mkdir()
     shutil.copy2(repo / "tools" / "integrate_christy_iso.py",
                  fake_repo / "tools" / "integrate_christy_iso.py")
 
-    for rel in ("security/Kconfig", "security/Makefile",
-                "kernel/sys.c", "include/uapi/linux/prctl.h"):
+    fixtures = {
+        "security/Kconfig": 'menu "Security options"\nendmenu\n',
+        "security/Makefile": "# security objects\n",
+        "kernel/sys.c": (
+            "/* SPDX-License-Identifier: GPL-2.0 */\n"
+            "#include <linux/prctl.h>\n"
+            "SYSCALL_DEFINE5(prctl, int, option, unsigned long, arg2, "
+            "unsigned long, arg3, unsigned long, arg4, unsigned long, arg5)\n"
+            "{\n\tswitch (option) {\n\tdefault:\n\t\tbreak;\n\t}\n}\n"
+        ),
+        "include/uapi/linux/prctl.h": "/* SPDX-License-Identifier: GPL-2.0 */\n",
+    }
+    for rel, data in fixtures.items():
         path = kernel / rel
         path.parent.mkdir(parents=True, exist_ok=True)
-        if rel == "security/Kconfig":
-            data = "menu \\"Security options\\"\\nendmenu\\n"
-        elif rel == "security/Makefile":
-            data = "# security objects\\n"
-        elif rel == "kernel/sys.c":
-            data = ("/* SPDX-License-Identifier: GPL-2.0 */\\n"
-                    "#include <linux/prctl.h>\\n"
-                    "SYSCALL_DEFINE5(prctl, int, option, unsigned long, arg2, "
-                    "unsigned long, arg3, unsigned long, arg4, unsigned long, arg5)\\n"
-                    "{\\n\\tswitch (option) {\\n\\tdefault:\\n\\t\\tbreak;\\n\\t}\\n}\\n")
-        else:
-            data = "/* SPDX-License-Identifier: GPL-2.0 */\\n"
         path.write_text(data, encoding="utf-8")
 
     command = ["python3", str(fake_repo / "tools" / "integrate_christy_iso.py"),
