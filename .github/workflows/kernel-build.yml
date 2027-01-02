@@ -3,24 +3,44 @@ name: FPK A35 kernel builder
 on:
   workflow_dispatch:
     inputs:
-      android_versions:
-        description: "Android targets, comma-separated: 15,16,17 (example: 15,16,17)"
+      android_15:
+        description: Android 15 / One UI 7
         required: true
-        type: string
-        default: "15"
-      profiles:
-        description: "Kernel profiles, comma-separated: fpk-stock,fpk-mglru,fpk-performance"
+        type: boolean
+        default: true
+      android_16:
+        description: Android 16 / One UI 8
         required: true
-        type: string
-        default: "fpk-stock"
+        type: boolean
+        default: false
+      android_17:
+        description: Android 17 / One UI 9
+        required: true
+        type: boolean
+        default: false
+      profile_fpk_stock:
+        description: FPK Stock profile
+        required: true
+        type: boolean
+        default: true
+      profile_fpk_mglru:
+        description: FPK MGLRU profile
+        required: true
+        type: boolean
+        default: false
+      profile_fpk_performance:
+        description: FPK Performance profile (MGLRU + ZRAM LZ4)
+        required: true
+        type: boolean
+        default: false
       susfs:
-        description: "Integrate the reviewed, Android-specific SUSFS port"
+        description: Integrate the reviewed, Android-specific SUSFS port
         required: true
         type: choice
         options: ["0", "1"]
         default: "0"
       root_engine:
-        description: "Root engine (only Clean is buildable until each engine passes Samsung security review)"
+        description: Root engine (non-Clean choices stay blocked until independently validated)
         required: true
         type: choice
         options: [clean, kernelsu-next, apatch, magisk]
@@ -45,92 +65,20 @@ jobs:
           ref: ${{ github.ref }}
 
       - id: check
-        name: Validate selections and build matrix
+        name: Validate selections and create matrix
         shell: bash
         env:
-          ANDROID_VERSIONS: ${{ inputs.android_versions || '15' }}
-          PROFILES: ${{ inputs.profiles || 'fpk-stock' }}
+          ANDROID_15: ${{ inputs.android_15 }}
+          ANDROID_16: ${{ inputs.android_16 }}
+          ANDROID_17: ${{ inputs.android_17 }}
+          PROFILE_fpk_stock: ${{ inputs.profile_fpk_stock }}
+          PROFILE_fpk_mglru: ${{ inputs.profile_fpk_mglru }}
+          PROFILE_fpk_performance: ${{ inputs.profile_fpk_performance }}
           SUSFS: ${{ inputs.susfs || '0' }}
           ROOT_ENGINE: ${{ inputs.root_engine || 'clean' }}
         run: |
           set -euo pipefail
-          python3 - <<'PY' >> "$GITHUB_OUTPUT"
-          import itertools
-          import json
-          import os
-          import pathlib
-          import sys
-
-          hashes = {
-              "15": "15ea323edf870cee8f704767b41aefba7f0b30276b84ab49197c3003e0693f31",
-              "16": "797b9a935634cd07ead5f22416ba3190d62d70450f42b5b234f2c3c3d6fb9751",
-              "17": "cdc9f68317fa8a1814895449d8e305a74d822479a1383810dd3de48099cc188c",
-          }
-          profiles = {"fpk-stock", "fpk-mglru", "fpk-performance"}
-
-          def parse_csv(name, allowed):
-              raw = os.environ[name]
-              values = [part.strip() for part in raw.split(",") if part.strip()]
-              if not values:
-                  raise SystemExit(f"::error::{name} no puede estar vacío")
-              invalid = sorted(set(values) - allowed)
-              if invalid:
-                  raise SystemExit(f"::error::{name}: valores no soportados: {', '.join(invalid)}")
-              # Deduplicate while preserving the user's order.
-              return list(dict.fromkeys(values))
-
-          versions = parse_csv("ANDROID_VERSIONS", set(hashes))
-          selected_profiles = parse_csv("PROFILES", profiles)
-          susfs = os.environ["SUSFS"]
-          engine = os.environ["ROOT_ENGINE"]
-
-          if susfs not in {"0", "1"}:
-              raise SystemExit("::error::SUSFS debe ser 0 o 1")
-
-          # Do not expose unreviewed root integrations as working build targets.
-          if engine != "clean":
-              raise SystemExit(
-                  f"::error::El motor {engine} aún no tiene una integración FPK "
-                  "validada para RKP/KDP/DEFEX/PROCA/CFI/SELinux. Selecciona clean."
-              )
-
-          # SUSFS is selectable, but all three device ports remain fail-closed
-          # until their source-specific patchsets are complete and reviewed.
-          if susfs == "1":
-              for version in versions:
-                  manifest_dir = {
-                      "15": "oneui7-5.15.153",
-                      "16": "oneui8-5.15.180",
-                      "17": "oneui9-5.15.197",
-                  }[version]
-                  manifest_path = pathlib.Path("patches/susfs") / manifest_dir / "manifest.json"
-                  if not manifest_path.is_file():
-                      raise SystemExit(f"::error::Falta el manifest SUSFS para Android {version}")
-                  manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-                  if manifest.get("status") != "ready" or not manifest.get("patches"):
-                      raise SystemExit(
-                          f"::error::SUSFS Android {version} sigue port_pending. "
-                          "No se iniciará una compilación que pueda etiquetarse incorrectamente."
-                      )
-
-          include = []
-          for version, profile in itertools.product(versions, selected_profiles):
-              include.append({
-                  "android": version,
-                  "variant": profile,
-                  "susfs": susfs,
-                  "root_engine": engine,
-                  "asset": f"SM-A356E_{version}_Opensource.zip",
-                  "sha256": hashes[version],
-                  "source_url": (
-                      f"https://github.com/{os.environ['GITHUB_REPOSITORY']}"
-                      f"/releases/download/samsung-sources/SM-A356E_{version}_Opensource.zip"
-                  ),
-              })
-
-          print("matrix=" + json.dumps({"include": include}, separators=(",", ":")))
-          print(f"Validated {len(include)} unique kernel build(s).", file=sys.stderr)
-          PY
+          python3 tools/create_build_matrix.py
 
   build:
     needs: validate
@@ -154,7 +102,8 @@ jobs:
           bash -n tools/fpk_baseline.sh
           bash -n tools/package.sh
           bash -n tools/create_anykernel3.sh
-          python3 -m py_compile tools/create_verification_bundle.py tools/verify_mkcompile.py tools/audit_samsung_gpu.py tools/audit_samsung_cpu.py tools/integrate_christy_iso.py tools/test_integrate_christy_iso.py tools/audit_susfs_compat.py tools/test_audit_susfs_compat.py tools/apply_susfs_patchset.py tools/test_apply_susfs_patchset.py
+          python3 -m py_compile tools/create_build_matrix.py tools/create_verification_bundle.py tools/verify_mkcompile.py tools/audit_samsung_gpu.py tools/audit_samsung_cpu.py tools/integrate_christy_iso.py tools/test_integrate_christy_iso.py tools/audit_susfs_compat.py tools/test_audit_susfs_compat.py tools/apply_susfs_patchset.py tools/test_apply_susfs_patchset.py
+          python3 tools/create_build_matrix.py --self-test
           python3 tools/verify_mkcompile.py --self-test
           python3 tools/test_integrate_christy_iso.py
           python3 tools/audit_susfs_compat.py --self-test
@@ -212,6 +161,22 @@ jobs:
           set -euo pipefail
           bash build.sh "$RUNNER_TEMP/source.zip" "$RUNNER_TEMP/fpk-work"
 
+      - name: Verify selected build metadata
+        env:
+          EXPECTED_ANDROID: ${{ matrix.android }}
+          EXPECTED_VARIANT: ${{ matrix.variant }}
+          EXPECTED_SUSFS: ${{ matrix.susfs }}
+          EXPECTED_ROOT_ENGINE: ${{ matrix.root_engine }}
+          DETECTED_DIST: ${{ runner.temp }}/fpk-work/dist
+        run: |
+          set -euo pipefail
+          python3 tools/verify_build_selection.py \
+            "$DETECTED_DIST" \
+            --android "$EXPECTED_ANDROID" \
+            --variant "$EXPECTED_VARIANT" \
+            --susfs "$EXPECTED_SUSFS" \
+            --root-engine "$EXPECTED_ROOT_ENGINE"
+
       # Preserve the complete build output before packaging or verification.
       - name: Create raw build checkpoint
         if: success()
@@ -247,28 +212,6 @@ jobs:
           archive: false
           if-no-files-found: error
           retention-days: 30
-
-      - name: Verify detected Android source and selected profile
-        env:
-          EXPECTED_ANDROID: ${{ matrix.android }}
-          EXPECTED_FPK: "1"
-          EXPECTED_MGLRU: ${{ (matrix.variant == 'fpk-mglru' || matrix.variant == 'fpk-performance') && '1' || '0' }}
-          EXPECTED_ZRAM_LZ4: ${{ matrix.variant == 'fpk-performance' && '1' || '0' }}
-          DETECTED_FILE: ${{ runner.temp }}/fpk-work/dist/source.txt
-        run: |
-          set -euo pipefail
-          grep -qx "android=$EXPECTED_ANDROID" "$DETECTED_FILE"
-          grep -qx "fpk=$EXPECTED_FPK" "$DETECTED_FILE"
-          grep -qx "fpk_mglru_requested=$EXPECTED_MGLRU" "$DETECTED_FILE"
-          if [[ "$EXPECTED_MGLRU" == "1" ]]; then
-            grep -qx 'fpk_mglru_enabled=y' "$DETECTED_FILE"
-          fi
-          grep -qx "fpk_zram_lz4_requested=$EXPECTED_ZRAM_LZ4" "$DETECTED_FILE"
-          if [[ "$EXPECTED_ZRAM_LZ4" == "1" ]]; then
-            grep -qx 'fpk_zram_default=lz4' "$DETECTED_FILE"
-          fi
-          grep -qx "ksu=0" "$DETECTED_FILE"
-          grep -qx "christy_iso=y" "$DETECTED_FILE"
 
       - name: Create flashable AnyKernel3 ZIP
         if: success()
