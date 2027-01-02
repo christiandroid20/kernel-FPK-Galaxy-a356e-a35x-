@@ -43,7 +43,7 @@ if [[ "$EXPECTED_LZ4" == "1" ]]; then
   }
 fi
 
-for file in Image s5e8835.dtb .config source.txt SHA256SUMS; do
+for file in Image s5e8835.dtb .config source.txt SHA256SUMS susfs-integration-report.json; do
   [[ -s "$DIST/$file" ]] || { echo "ERROR: missing or empty build output: $file" >&2; exit 1; }
 done
 (cd "$DIST" && sha256sum --strict --check SHA256SUMS)
@@ -57,7 +57,31 @@ grep -qx "android=$ANDROID" "$DIST/source.txt" || { echo "ERROR: Android source 
 grep -qx 'fpk=1' "$DIST/source.txt" || { echo "ERROR: this package requires FPK enabled" >&2; exit 1; }
 grep -qx 'ksu=0' "$DIST/source.txt" || { echo "ERROR: this package must be built without KernelSU" >&2; exit 1; }
 grep -qx 'root_engine=clean' "$DIST/source.txt" || { echo "ERROR: this package requires the validated Clean root engine" >&2; exit 1; }
-grep -Eq '^susfs=(0|1)
+grep -Eq '^susfs=(0|1)$' "$DIST/source.txt" || { echo "ERROR: missing SUSFS selection metadata" >&2; exit 1; }
+grep -Eq '^susfs_status=(disabled|patches_applied)$' "$DIST/source.txt" || { echo "ERROR: invalid SUSFS integration status" >&2; exit 1; }
+grep -Eq '^susfs_patch_count=[0-9]+$' "$DIST/source.txt" || { echo "ERROR: missing SUSFS patch count" >&2; exit 1; }
+python3 - "$DIST/susfs-integration-report.json" "$DIST/source.txt" <<'PY'
+import json, pathlib, sys
+report = json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))
+source = {}
+for line in pathlib.Path(sys.argv[2]).read_text(encoding="utf-8").splitlines():
+    if "=" in line:
+        key, value = line.split("=", 1)
+        source[key] = value
+enabled = source["susfs"] == "1"
+patches = report.get("patches")
+if report.get("susfs_enabled") is not enabled:
+    raise SystemExit("ERROR: SUSFS report and source metadata disagree.")
+if report.get("status") != source["susfs_status"]:
+    raise SystemExit("ERROR: SUSFS status and source metadata disagree.")
+if not isinstance(patches, list) or source["susfs_patch_count"] != str(len(patches)):
+    raise SystemExit("ERROR: SUSFS patch count mismatch.")
+if enabled and (not patches or report.get("status") != "patches_applied" or
+                any(p.get("status") != "applied" for p in patches)):
+    raise SystemExit("ERROR: enabled SUSFS does not have a complete applied patchset.")
+if not enabled and (patches or report.get("status") != "disabled"):
+    raise SystemExit("ERROR: disabled SUSFS report unexpectedly contains patches.")
+PY
 grep -qx 'CONFIG_FPK_CPU=y' "$DIST/.config" || { echo "ERROR: FPK_CPU is not enabled" >&2; exit 1; }
 ! grep -qx 'CONFIG_KSU=y' "$DIST/.config" || { echo "ERROR: KSU must remain disabled" >&2; exit 1; }
 
@@ -117,246 +141,6 @@ SUSFS: $(sed -n 's/^susfs=//p' "$DIST/source.txt")
 SUSFS status: $(sed -n 's/^susfs_status=//p' "$DIST/source.txt")
 SUSFS patches: $(sed -n 's/^susfs_patch_count=//p' "$DIST/source.txt")
 Root engine: clean
-AnyKernel3 base commit: $AK3_COMMIT
-
-This recovery ZIP targets the boot partition only. It replaces the kernel and
-the boot image DTB while preserving the boot image's existing ramdisk/header.
-It does not flash vbmeta, vendor_boot, dtbo, modem, or firmware partitions.
-
-Device checks: a35x / SM-A356E / a35.
-Only install on the matching Galaxy A35 5G after confirming the installed
-firmware/bootloader compatibility and keeping a stock boot image for rollback.
-INFO
-(
-  cd "$AK3"
-  find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
-  zip -qr9 "$OUTPUT" .
-)
-sha256sum "$OUTPUT" > "$OUTPUT.sha256"
-unzip -tq "$OUTPUT"
-unzip -Z1 "$OUTPUT" | grep -Fxq 'anykernel.sh'
-unzip -Z1 "$OUTPUT" | grep -Fxq 'Image'
-unzip -Z1 "$OUTPUT" | grep -Fxq 'dtb'
-unzip -Z1 "$OUTPUT" | grep -Fxq 'tools/ak3-core.sh'
-echo "Flashable AnyKernel3 ZIP created: $OUTPUT"
-echo "SHA-256: $(awk '{print $1}' "$OUTPUT.sha256")"
- "$DIST/source.txt" || { echo "ERROR: missing SUSFS selection metadata" >&2; exit 1; }
-grep -Eq '^susfs_status=(disabled|patches_applied)
-grep -qx 'CONFIG_FPK_CPU=y' "$DIST/.config" || { echo "ERROR: FPK_CPU is not enabled" >&2; exit 1; }
-! grep -qx 'CONFIG_KSU=y' "$DIST/.config" || { echo "ERROR: KSU must remain disabled" >&2; exit 1; }
-
-AK3_COMMIT=41f04bdb4ee30a44e429c2c1131d5e8bb32b15f1
-TMP=$(mktemp -d)
-trap 'rm -rf "$TMP"' EXIT
-AK3="$TMP/AnyKernel3"
-git init -q "$AK3"
-git -C "$AK3" remote add origin https://github.com/osm0sis/AnyKernel3.git
-git -C "$AK3" fetch -q --depth 1 origin "$AK3_COMMIT"
-git -C "$AK3" checkout -q --detach FETCH_HEAD
-[[ -s "$AK3/tools/ak3-core.sh" && -s "$AK3/META-INF/com/google/android/update-binary" ]] || {
-  echo "ERROR: pinned AnyKernel3 checkout is incomplete" >&2; exit 1;
-}
-rm -rf "$AK3/.git"
-rm -f "$AK3/README.md" "$AK3/.gitignore"
-
-cat > "$AK3/anykernel.sh" <<'AK3'
-#!/sbin/sh
-# AnyKernel3 installer for ChristyKernel / FPK — Samsung Galaxy A35 5G.
-properties() { '
-kernel.string=ChristyKernel FPK for Samsung Galaxy A35 5G
-do.devicecheck=1
-do.modules=0
-do.systemless=0
-do.cleanup=1
-do.cleanuponabort=0
-device.name1=a35x
-device.name2=SM-A356E
-device.name3=a35
-supported.versions=
-supported.patchlevels=
-supported.vendorpatchlevels=
-'; }
-
-# The A35 is not an A/B device. AnyKernel repacks the currently installed
-# boot image, preserving its ramdisk/header and replacing only kernel + DTB.
-BLOCK=/dev/block/by-name/boot;
-IS_SLOT_DEVICE=0;
-RAMDISK_COMPRESSION=auto;
-PATCH_VBMETA_FLAG=0;
-
-. tools/ak3-core.sh;
-
-dump_boot;
-write_boot;
-AK3
-
-cp "$DIST/Image" "$AK3/Image"
-cp "$DIST/s5e8835.dtb" "$AK3/dtb"
-cat > "$AK3/FPK-INSTALL-INFO.txt" <<INFO
-ChristyKernel / FPK — Samsung Galaxy A35 5G (SM-A356E)
-Android source family: $ANDROID
-Variant: $VARIANT
-KernelSU: disabled
-AnyKernel3 base commit: $AK3_COMMIT
-
-This recovery ZIP targets the boot partition only. It replaces the kernel and
-the boot image DTB while preserving the boot image's existing ramdisk/header.
-It does not flash vbmeta, vendor_boot, dtbo, modem, or firmware partitions.
-
-Device checks: a35x / SM-A356E / a35.
-Only install on the matching Galaxy A35 5G after confirming the installed
-firmware/bootloader compatibility and keeping a stock boot image for rollback.
-INFO
-(
-  cd "$AK3"
-  find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
-  zip -qr9 "$OUTPUT" .
-)
-sha256sum "$OUTPUT" > "$OUTPUT.sha256"
-unzip -tq "$OUTPUT"
-unzip -Z1 "$OUTPUT" | grep -Fxq 'anykernel.sh'
-unzip -Z1 "$OUTPUT" | grep -Fxq 'Image'
-unzip -Z1 "$OUTPUT" | grep -Fxq 'dtb'
-unzip -Z1 "$OUTPUT" | grep -Fxq 'tools/ak3-core.sh'
-echo "Flashable AnyKernel3 ZIP created: $OUTPUT"
-echo "SHA-256: $(awk '{print $1}' "$OUTPUT.sha256")"
- "$DIST/source.txt" || { echo "ERROR: invalid SUSFS integration status" >&2; exit 1; }
-grep -Eq '^susfs_patch_count=[0-9]+
-grep -qx 'CONFIG_FPK_CPU=y' "$DIST/.config" || { echo "ERROR: FPK_CPU is not enabled" >&2; exit 1; }
-! grep -qx 'CONFIG_KSU=y' "$DIST/.config" || { echo "ERROR: KSU must remain disabled" >&2; exit 1; }
-
-AK3_COMMIT=41f04bdb4ee30a44e429c2c1131d5e8bb32b15f1
-TMP=$(mktemp -d)
-trap 'rm -rf "$TMP"' EXIT
-AK3="$TMP/AnyKernel3"
-git init -q "$AK3"
-git -C "$AK3" remote add origin https://github.com/osm0sis/AnyKernel3.git
-git -C "$AK3" fetch -q --depth 1 origin "$AK3_COMMIT"
-git -C "$AK3" checkout -q --detach FETCH_HEAD
-[[ -s "$AK3/tools/ak3-core.sh" && -s "$AK3/META-INF/com/google/android/update-binary" ]] || {
-  echo "ERROR: pinned AnyKernel3 checkout is incomplete" >&2; exit 1;
-}
-rm -rf "$AK3/.git"
-rm -f "$AK3/README.md" "$AK3/.gitignore"
-
-cat > "$AK3/anykernel.sh" <<'AK3'
-#!/sbin/sh
-# AnyKernel3 installer for ChristyKernel / FPK — Samsung Galaxy A35 5G.
-properties() { '
-kernel.string=ChristyKernel FPK for Samsung Galaxy A35 5G
-do.devicecheck=1
-do.modules=0
-do.systemless=0
-do.cleanup=1
-do.cleanuponabort=0
-device.name1=a35x
-device.name2=SM-A356E
-device.name3=a35
-supported.versions=
-supported.patchlevels=
-supported.vendorpatchlevels=
-'; }
-
-# The A35 is not an A/B device. AnyKernel repacks the currently installed
-# boot image, preserving its ramdisk/header and replacing only kernel + DTB.
-BLOCK=/dev/block/by-name/boot;
-IS_SLOT_DEVICE=0;
-RAMDISK_COMPRESSION=auto;
-PATCH_VBMETA_FLAG=0;
-
-. tools/ak3-core.sh;
-
-dump_boot;
-write_boot;
-AK3
-
-cp "$DIST/Image" "$AK3/Image"
-cp "$DIST/s5e8835.dtb" "$AK3/dtb"
-cat > "$AK3/FPK-INSTALL-INFO.txt" <<INFO
-ChristyKernel / FPK — Samsung Galaxy A35 5G (SM-A356E)
-Android source family: $ANDROID
-Variant: $VARIANT
-KernelSU: disabled
-AnyKernel3 base commit: $AK3_COMMIT
-
-This recovery ZIP targets the boot partition only. It replaces the kernel and
-the boot image DTB while preserving the boot image's existing ramdisk/header.
-It does not flash vbmeta, vendor_boot, dtbo, modem, or firmware partitions.
-
-Device checks: a35x / SM-A356E / a35.
-Only install on the matching Galaxy A35 5G after confirming the installed
-firmware/bootloader compatibility and keeping a stock boot image for rollback.
-INFO
-(
-  cd "$AK3"
-  find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
-  zip -qr9 "$OUTPUT" .
-)
-sha256sum "$OUTPUT" > "$OUTPUT.sha256"
-unzip -tq "$OUTPUT"
-unzip -Z1 "$OUTPUT" | grep -Fxq 'anykernel.sh'
-unzip -Z1 "$OUTPUT" | grep -Fxq 'Image'
-unzip -Z1 "$OUTPUT" | grep -Fxq 'dtb'
-unzip -Z1 "$OUTPUT" | grep -Fxq 'tools/ak3-core.sh'
-echo "Flashable AnyKernel3 ZIP created: $OUTPUT"
-echo "SHA-256: $(awk '{print $1}' "$OUTPUT.sha256")"
- "$DIST/source.txt" || { echo "ERROR: missing SUSFS patch count" >&2; exit 1; }
-
-grep -qx 'CONFIG_FPK_CPU=y' "$DIST/.config" || { echo "ERROR: FPK_CPU is not enabled" >&2; exit 1; }
-! grep -qx 'CONFIG_KSU=y' "$DIST/.config" || { echo "ERROR: KSU must remain disabled" >&2; exit 1; }
-
-AK3_COMMIT=41f04bdb4ee30a44e429c2c1131d5e8bb32b15f1
-TMP=$(mktemp -d)
-trap 'rm -rf "$TMP"' EXIT
-AK3="$TMP/AnyKernel3"
-git init -q "$AK3"
-git -C "$AK3" remote add origin https://github.com/osm0sis/AnyKernel3.git
-git -C "$AK3" fetch -q --depth 1 origin "$AK3_COMMIT"
-git -C "$AK3" checkout -q --detach FETCH_HEAD
-[[ -s "$AK3/tools/ak3-core.sh" && -s "$AK3/META-INF/com/google/android/update-binary" ]] || {
-  echo "ERROR: pinned AnyKernel3 checkout is incomplete" >&2; exit 1;
-}
-rm -rf "$AK3/.git"
-rm -f "$AK3/README.md" "$AK3/.gitignore"
-
-cat > "$AK3/anykernel.sh" <<'AK3'
-#!/sbin/sh
-# AnyKernel3 installer for ChristyKernel / FPK — Samsung Galaxy A35 5G.
-properties() { '
-kernel.string=ChristyKernel FPK for Samsung Galaxy A35 5G
-do.devicecheck=1
-do.modules=0
-do.systemless=0
-do.cleanup=1
-do.cleanuponabort=0
-device.name1=a35x
-device.name2=SM-A356E
-device.name3=a35
-supported.versions=
-supported.patchlevels=
-supported.vendorpatchlevels=
-'; }
-
-# The A35 is not an A/B device. AnyKernel repacks the currently installed
-# boot image, preserving its ramdisk/header and replacing only kernel + DTB.
-BLOCK=/dev/block/by-name/boot;
-IS_SLOT_DEVICE=0;
-RAMDISK_COMPRESSION=auto;
-PATCH_VBMETA_FLAG=0;
-
-. tools/ak3-core.sh;
-
-dump_boot;
-write_boot;
-AK3
-
-cp "$DIST/Image" "$AK3/Image"
-cp "$DIST/s5e8835.dtb" "$AK3/dtb"
-cat > "$AK3/FPK-INSTALL-INFO.txt" <<INFO
-ChristyKernel / FPK — Samsung Galaxy A35 5G (SM-A356E)
-Android source family: $ANDROID
-Variant: $VARIANT
-KernelSU: disabled
 AnyKernel3 base commit: $AK3_COMMIT
 
 This recovery ZIP targets the boot partition only. It replaces the kernel and
