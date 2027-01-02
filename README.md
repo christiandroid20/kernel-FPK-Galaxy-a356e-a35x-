@@ -12,6 +12,19 @@ Base de trabajo: fuentes Samsung Android 15, 16 y 17 para SM-A356E, Linux 5.15.x
 
 La identidad de `uname -r` se fija como `5.15.153-FPK-ChristyKernel(ChristyGaming18/christiandroid20)`. La firma ocupa 60 caracteres en total y respeta `UTS_LEN=64`. La fecha/hora de compilación se genera dinámicamente en la zona `America/Mexico_City` y aparece en la línea de versión de compilación (`uname -v` / Ajustes → Información de software).
 
+## SUSFS: port Samsung 5.15 (en preparación)
+
+Las tres fuentes objetivo de FPK son árboles Samsung Linux 5.15 independientes:
+- Android 15: 5.15.153
+- Android 16: 5.15.180
+- Android 17: 5.15.197
+
+La etiqueta upstream `gki-android13-5.15` describe una familia GKI concreta; no es una regla para renombrar ni descartar las fuentes Samsung. Tampoco se debe aplicar automáticamente a estos árboles un parche GKI 5.15: Samsung modifica VFS, procfs, namespaces y hooks de seguridad.
+
+El builder ejecuta `tools/audit_susfs_compat.py` sobre cada fuente extraída y guarda `dist/susfs-source-audit.json`. El inventario verifica la versión exacta, calcula hashes de los archivos VFS/procfs relevantes y localiza símbolos candidatos, incluido `susfs_is_current_non_root_user_app_proc` si realmente existe.
+
+**Estado actual: SUSFS todavía no está integrado ni habilitado.** El auditor es de solo lectura; no copia archivos upstream, no aplica parches y no afirma compatibilidad. La integración por versión queda bloqueada hasta portar y revisar los cambios contra cada árbol Samsung real y comprobar que compilan. Christy ISO solo se conectará al hook SUSFS si la función existe y su semántica se valida; no se inventará un hook ni se alterarán RKP, KDP, CFI, DEFEX, PROCA o SELinux.
+
 ## Perfiles oficiales
 
 | Perfil | Comportamiento en v1 |
