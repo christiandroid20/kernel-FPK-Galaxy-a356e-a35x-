@@ -499,6 +499,35 @@ printf 'android=%s\nsource_sha256=%s\nfpk=%s\nfpk_mglru_requested=%s\nfpk_mglru_
 grep -qx 'CONFIG_CHRISTY_NAMESPACE_ISO=y' .config || { echo "ERROR: Christy ISO no está activo en .config final." >&2; exit 1; }
 printf 'christy_iso=y\n' >> "$D/source.txt"
 
+# Bind the selected SUSFS mode to the actual integration report before any
+# package is named or published. A selector value alone is not proof of integration.
+python3 - "$D/susfs-integration-report.json" "$AND" "$SRC_SHA" "$SUSFS" <<'PY'
+import json, pathlib, sys
+report_path = pathlib.Path(sys.argv[1])
+android, source_sha, enabled = sys.argv[2:]
+report = json.loads(report_path.read_text(encoding="utf-8"))
+if report.get("android") != android or report.get("source_archive_sha256") != source_sha:
+    raise SystemExit("ERROR: SUSFS report source identity does not match this kernel build.")
+if report.get("susfs_enabled") is not (enabled == "1"):
+    raise SystemExit("ERROR: SUSFS report enabled flag differs from the requested build.")
+patches = report.get("patches")
+if not isinstance(patches, list):
+    raise SystemExit("ERROR: SUSFS report has no valid patch list.")
+if enabled == "0":
+    if report.get("status") != "disabled" or patches:
+        raise SystemExit("ERROR: SUSFS=0 must produce a disabled report with no applied patches.")
+else:
+    if report.get("status") != "patches_applied" or not patches:
+        raise SystemExit("ERROR: SUSFS=1 requires a successfully applied, non-empty patchset.")
+    if any(item.get("status") != "applied" for item in patches):
+        raise SystemExit("ERROR: SUSFS report contains a patch that was not applied.")
+status = report["status"]
+with (pathlib.Path(sys.argv[1]).parent / "source.txt").open("a", encoding="utf-8") as stream:
+    stream.write(f"susfs={enabled}\nsusfs_status={status}\nsusfs_patch_count={len(patches)}\n")
+    stream.write("root_engine=" + ("kernelsu-next" if False else "clean") + "\n")
+print(f"Build selection recorded: SUSFS={enabled} ({status}), patches={len(patches)}; root=clean")
+PY
+
 (cd "$D" && find . -type f ! -name SHA256SUMS -exec sha256sum {} + | sort -k2 > SHA256SUMS)
 echo "Build completada. Artefactos de compilación en: $D"
 echo "ATENCIÓN: los artefactos NO son instaladores flasheables."
