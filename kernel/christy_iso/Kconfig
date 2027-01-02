@@ -1,6 +1,5 @@
 config CHRISTY_NAMESPACE_ISO
 	bool "Christy namespace isolation and manager authorization"
-	depends on PROC_FS
 	default n
 	help
 	  Adds a restricted authorization/control interface for Christy Kernel
